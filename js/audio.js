@@ -109,6 +109,12 @@ export function createAudio() {
       ensure();
       if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
     },
+    suspend() {
+      if (ctx && ctx.state === "running") ctx.suspend().catch(() => {});
+    },
+    resume() {
+      if (ctx && !muted && ctx.state === "suspended") ctx.resume().catch(() => {});
+    },
     toggleMute() {
       muted = !muted;
       whenRunning(() => setMaster(muted ? 0 : masterLevel));

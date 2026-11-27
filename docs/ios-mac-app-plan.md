@@ -3,6 +3,13 @@
 Goal: ship Crawler (dungeon-horde) as an iPhone/iPad app and a Mac app, keeping the
 live web version and the shared score wall, with one game codebase.
 
+> **Status (Nov 2026):** Phases 0–2 are implemented. The bridge/persistence seam is
+> `js/native.js`; the Swift shell is `apple/Crawler.xcodeproj` (see
+> `apple/README.md`); the Worker allows the app origin and records a `platform`
+> on sessions (migration 0006). Haptics and keep-awake (Phase 3 items 1) are
+> wired. Outstanding: app icon artwork, on-device QA, Game Center/iCloud, and all
+> of Phase 4 (store assets, labels, TestFlight, submission).
+
 ## Recommendation
 
 Wrap the existing web game in a **native Swift shell (SwiftUI + WKWebView)**, one

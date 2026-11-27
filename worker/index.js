@@ -14,6 +14,7 @@ import {
 
 const MAX_BODY = 8000;
 const LIST_LIMIT = 25;
+const PLATFORMS = ["web", "ios", "macos"];
 
 function json(req, data, status = 200) {
   const origin = req.headers.get("Origin");
@@ -32,6 +33,10 @@ function json(req, data, status = 200) {
 }
 
 function allowOrigin(origin) {
+  // The Swift shell serves the bundled game from a custom scheme; WebKit sends
+  // either that origin or "null" for it. The API is public and fully validates
+  // its input, so neither grants anything a browser could not already do.
+  if (origin === "crawler://app" || origin === "null") return true;
   try {
     const u = new URL(origin);
     if (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "crawler.local") return true;
@@ -131,14 +136,15 @@ async function handleSession(req, env) {
   const board = BOARDS.includes(parsed.body.board) ? parsed.body.board : null;
   const classId = CLASS_IDS.includes(parsed.body.classId) ? parsed.body.classId : null;
   if (parsed.body.game !== GAME_ID || !board || !classId) return json(req, { error: "unknown run" }, 400);
+  const platform = PLATFORMS.includes(parsed.body.platform) ? parsed.body.platform : "web";
   const now = Date.now();
   await env.DB.prepare("DELETE FROM sessions WHERE started_at < ?").bind(now - 8 * 60 * 60 * 1000).run();
   const id = crypto.randomUUID();
   await env.DB.prepare(
-    `INSERT INTO sessions (id, game, board, class_id, started_at, last_ping_at, last_t_ms, ping_n, submitted)
-     VALUES (?, ?, ?, ?, ?, ?, 0, 1, 0)`
+    `INSERT INTO sessions (id, game, board, class_id, platform, started_at, last_ping_at, last_t_ms, ping_n, submitted)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 0)`
   )
-    .bind(id, GAME_ID, board, classId, now, now)
+    .bind(id, GAME_ID, board, classId, platform, now, now)
     .run();
   return json(req, { ok: true, id });
 }

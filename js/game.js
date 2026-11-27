@@ -1,6 +1,7 @@
 import { TILE, TILE_WALL, TILE_STAIRS, generateDungeon, buildFlowField } from "./map.js";
 import { createAudio } from "./audio.js";
 import { bindBoard, pingSession, startSession } from "./board.js";
+import { native, store } from "./native.js";
 
 const TAU = Math.PI * 2;
 const BEST_KEY = "crawler-best";
@@ -355,7 +356,7 @@ function beginSession() {
 }
 
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, Number(window.__CRAWLER_DPR_CAP) || 2);
   const vv = window.visualViewport;
   W = Math.max(1, (vv && vv.width) || window.innerWidth || document.documentElement.clientWidth || 1280);
   H = Math.max(1, (vv && vv.height) || window.innerHeight || document.documentElement.clientHeight || 800);
@@ -400,7 +401,7 @@ function D() {
 }
 
 function markLastDifficulty() {
-  const last = localStorage.getItem(DIFF_KEY) || "candle";
+  const last = store.get(DIFF_KEY) || "candle";
   document.querySelectorAll(".diff-card").forEach((btn) => {
     btn.classList.toggle("last-pick", btn.dataset.diff === last);
   });
@@ -409,6 +410,9 @@ function markLastDifficulty() {
 function setMode(mode) {
   G.mode = mode;
   if (mode !== "play") endStick();
+  native.keepAwake(mode === "play" || mode === "levelup");
+  if (mode === "pause") audio.suspend();
+  else if (mode === "play" && !document.hidden) audio.resume();
   hide(ui.title);
   hide(ui.select);
   hide(ui.difficulty);
@@ -490,7 +494,7 @@ function startRun(classId, difficulty) {
   board.clearPending();
   G.classId = classId;
   G.difficulty = DIFFICULTIES[difficulty] ? difficulty : G.difficulty || "candle";
-  localStorage.setItem(DIFF_KEY, G.difficulty);
+  store.set(DIFF_KEY, G.difficulty);
   G.spawnCredit = 0;
   G.nextId = 1;
   G.whisper45 = false;
@@ -550,6 +554,7 @@ function startRun(classId, difficulty) {
   setMode("play");
   log(`${d.name}. You descend into the dark.`);
   audio.descend();
+  native.haptic("descend");
   resize();
   snapCamera();
   updateHud();
@@ -624,6 +629,7 @@ function gainXp(amount) {
 
 function openLevelUp() {
   audio.level();
+  native.haptic("level");
   const pool = UPGRADES.slice();
   const choices = [];
   while (choices.length < 3 && pool.length) {
@@ -1010,6 +1016,7 @@ function updatePlayer(dt) {
     p.hp = Math.min(p.maxHp, p.hp + p.maxHp * D().stairHeal);
     log("A staircase. You go deeper.");
     audio.descend();
+    native.haptic("descend");
     buildFloor(false);
   }
 }
@@ -1064,6 +1071,7 @@ function updateEnemies(dt) {
       p.iframes = D().iframes;
       G.shake = 8;
       audio.hurt();
+      native.haptic("hurt");
       spawnBurst(p.x, p.y, "#c44a3a", 8, 90);
       const kb = 90;
       moveWithWalls(p, (-dx / dist) * kb * dt * 8, (-dy / dist) * kb * dt * 8);
@@ -1252,6 +1260,7 @@ function updateFx(dt) {
 
 function die() {
   audio.death();
+  native.haptic("death");
   log("You have died.");
   const rec = {
     time: G.t,
@@ -1265,10 +1274,10 @@ function die() {
   stopSession();
   const pendingId = sessionId;
   sessionId = null;
-  const prev = JSON.parse(localStorage.getItem(BEST_KEY) || "null");
-  if (!prev || rec.time > prev.time) localStorage.setItem(BEST_KEY, JSON.stringify(rec));
+  const prev = JSON.parse(store.get(BEST_KEY) || "null");
+  if (!prev || rec.time > prev.time) store.set(BEST_KEY, JSON.stringify(rec));
   ui.deadStats.textContent = `${CLASSES[G.classId].name} · ${D().name} · ${fmtTime(G.t)} · ${G.kills} slain · floor ${G.floor} · lantern ${G.player.level}`;
-  const best = JSON.parse(localStorage.getItem(BEST_KEY) || "null");
+  const best = JSON.parse(store.get(BEST_KEY) || "null");
   const bestDiff = best && DIFFICULTIES[best.difficulty] ? DIFFICULTIES[best.difficulty].name : "";
   ui.deadBest.textContent = best
     ? `Longest lantern: ${fmtTime(best.time)} (${CLASSES[best.classId].name}${bestDiff ? ", " + bestDiff : ""}, ${best.kills} slain)`
@@ -2041,7 +2050,7 @@ window.addEventListener("pointercancel", onPointerUp);
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 
 const board = bindBoard({
-  getDifficulty: () => G.difficulty || localStorage.getItem(DIFF_KEY) || "candle",
+  getDifficulty: () => G.difficulty || store.get(DIFF_KEY) || "candle",
   className: (id) => (CLASSES[id] ? CLASSES[id].name : id),
 });
 
@@ -2103,9 +2112,15 @@ if (window.__CRAWLER_STORE) {
   document.querySelectorAll("[data-portal]").forEach((el) => el.remove());
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && G.mode === "play") setMode("pause");
-});
+function onHiddenChange(hidden) {
+  if (hidden) {
+    if (G.mode === "play") setMode("pause");
+    audio.suspend();
+  } else if (G.mode !== "pause") {
+    audio.resume();
+  }
+}
+document.addEventListener("visibilitychange", () => onHiddenChange(document.hidden));
 
 function handleBack() {
   if (G.mode === "levelup") return true;
@@ -2132,6 +2147,19 @@ function handleBack() {
   return false;
 }
 
+// Entry points for the native shell (menu items, scene lifecycle).
+window.__crawlerBack = handleBack;
+window.__crawlerSetHidden = onHiddenChange;
+window.__crawlerPause = () => {
+  if (G.mode === "play") setMode("pause");
+};
+window.__crawlerMute = () => {
+  const muted = audio.toggleMute();
+  refreshChrome();
+  log(muted ? "The dark goes quiet." : "The dark hums again.");
+  return muted;
+};
+
 let backArmed = false;
 function armBack() {
   if (backArmed) return;
@@ -2150,7 +2178,7 @@ if (boot === "difficulty") setMode("difficulty");
 if (boot.startsWith("play")) {
   const parts = boot.split("/");
   const id = parts[1] || "rogue";
-  const diff = parts[2] || localStorage.getItem(DIFF_KEY) || "candle";
+  const diff = parts[2] || store.get(DIFF_KEY) || "candle";
   G.difficulty = DIFFICULTIES[diff] ? diff : "candle";
   startRun(CLASSES[id] ? id : "rogue", G.difficulty);
 }

@@ -2,6 +2,18 @@ export function createAudio() {
   let ctx = null;
   let master = null;
   let muted = false;
+  let noiseBuf = null;
+  let voices = 0;
+  const masterLevel = 0.5;
+  const maxVoices = 10;
+  const last = { hit: 0, shoot: 0, gem: 0 };
+
+  function allow(kind, gapMs) {
+    const now = performance.now();
+    if (now - last[kind] < gapMs) return false;
+    last[kind] = now;
+    return true;
+  }
 
   function ensure() {
     if (ctx) return;
@@ -9,93 +21,145 @@ export function createAudio() {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = 0.22;
+    master.gain.value = masterLevel;
     master.connect(ctx.destination);
   }
 
-  function beep(freq, dur, type = "square", vol = 0.4, slide = 0) {
-    if (muted) return;
+  function setMaster(level) {
+    if (!master || !ctx) return;
+    const t = ctx.currentTime;
+    master.gain.cancelScheduledValues(t);
+    master.gain.setValueAtTime(level, t);
+  }
+
+  function whenRunning(fn) {
     ensure();
-    if (!ctx) return;
+    if (!ctx || muted) return;
+    const run = () => {
+      if (!ctx || muted || ctx.state === "closed") return;
+      try {
+        fn();
+      } catch (err) {
+        console.warn("audio", err);
+      }
+    };
+    if (ctx.state === "running") run();
+    else ctx.resume().then(run).catch(() => {});
+  }
+
+  function beep(freq, dur, type = "square", vol = 0.4, slide = 0) {
+    if (voices >= maxVoices) return;
+    voices += 1;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
+    const start = Math.max(40, freq);
+    const end = Math.max(40, freq + slide);
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
-    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.frequency.setValueAtTime(start, t);
+    if (slide) osc.frequency.linearRampToValueAtTime(end, t + dur);
+    g.gain.setValueAtTime(Math.max(0.0001, vol), t);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
     osc.connect(g);
     g.connect(master);
+    osc.onended = () => {
+      voices = Math.max(0, voices - 1);
+    };
     osc.start(t);
     osc.stop(t + dur + 0.02);
   }
 
   function noise(dur, vol = 0.2) {
-    if (muted) return;
-    ensure();
-    if (!ctx) return;
+    if (voices >= maxVoices) return;
+    if (!noiseBuf) {
+      const n = Math.max(1, Math.floor(ctx.sampleRate * 0.2));
+      noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+    }
+    voices += 1;
     const t = ctx.currentTime;
-    const n = Math.floor(ctx.sampleRate * dur);
-    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = noiseBuf;
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
     const f = ctx.createBiquadFilter();
     f.type = "lowpass";
     f.frequency.value = 900;
     src.connect(f);
     f.connect(g);
     g.connect(master);
+    src.onended = () => {
+      voices = Math.max(0, voices - 1);
+    };
     src.start(t);
+    src.stop(t + dur);
+  }
+
+  function chime() {
+    whenRunning(() => {
+      beep(523, 0.12, "square", 0.28, 0);
+      setTimeout(() => whenRunning(() => beep(784, 0.18, "square", 0.24, 0)), 90);
+    });
   }
 
   return {
     unlock() {
       ensure();
-      if (ctx && ctx.state === "suspended") ctx.resume();
+      if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
     },
     toggleMute() {
       muted = !muted;
-      if (master) master.gain.value = muted ? 0 : 0.22;
+      whenRunning(() => setMaster(muted ? 0 : masterLevel));
+      if (!muted) chime();
       return muted;
     },
     get muted() {
       return muted;
     },
     shoot() {
-      beep(520, 0.05, "square", 0.12, -220);
+      if (!allow("shoot", 50)) return;
+      whenRunning(() => beep(520, 0.06, "square", 0.22, -220));
     },
     hit() {
-      beep(180, 0.07, "sawtooth", 0.16, -80);
-      noise(0.05, 0.12);
+      if (!allow("hit", 45)) return;
+      whenRunning(() => {
+        beep(180, 0.08, "sawtooth", 0.28, -80);
+        noise(0.05, 0.2);
+      });
     },
     gem() {
-      beep(880, 0.07, "sine", 0.14, 200);
+      if (!allow("gem", 40)) return;
+      whenRunning(() => beep(880, 0.08, "sine", 0.22, 200));
     },
     hurt() {
-      beep(140, 0.18, "sawtooth", 0.28, -90);
-      noise(0.12, 0.22);
+      whenRunning(() => {
+        beep(140, 0.18, "sawtooth", 0.4, -90);
+        noise(0.12, 0.28);
+      });
     },
     level() {
-      beep(440, 0.1, "square", 0.18, 0);
-      setTimeout(() => beep(554, 0.1, "square", 0.18, 0), 80);
-      setTimeout(() => beep(659, 0.18, "square", 0.2, 0), 160);
+      whenRunning(() => {
+        beep(440, 0.1, "square", 0.26, 0);
+        setTimeout(() => whenRunning(() => beep(554, 0.1, "square", 0.26, 0)), 80);
+        setTimeout(() => whenRunning(() => beep(659, 0.18, "square", 0.28, 0)), 160);
+      });
     },
     death() {
-      beep(220, 0.4, "sawtooth", 0.3, -160);
-      setTimeout(() => beep(110, 0.5, "triangle", 0.24, -40), 180);
+      whenRunning(() => {
+        beep(220, 0.4, "sawtooth", 0.4, -160);
+        setTimeout(() => whenRunning(() => beep(110, 0.5, "triangle", 0.32, -40)), 180);
+      });
     },
     pickup() {
-      beep(660, 0.12, "sine", 0.18, 120);
+      whenRunning(() => beep(660, 0.12, "sine", 0.26, 120));
     },
     descend() {
-      beep(196, 0.2, "triangle", 0.2, -60);
-      setTimeout(() => beep(147, 0.3, "triangle", 0.18, -40), 160);
+      whenRunning(() => {
+        beep(196, 0.2, "triangle", 0.32, -60);
+        setTimeout(() => whenRunning(() => beep(147, 0.3, "triangle", 0.28, -40)), 160);
+      });
     },
   };
 }

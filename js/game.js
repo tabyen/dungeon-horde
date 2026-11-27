@@ -131,6 +131,7 @@ const UPGRADES = [
   { id: "vital", name: "Second Wind", desc: "+25 max HP. A little of it now." },
   { id: "magnet", name: "Greedy", desc: "Light pulls the remnants closer." },
   { id: "pierce", name: "Through", desc: "Projectiles pass through one more body." },
+  { id: "ricochet", name: "Ricochet", desc: "A knife or mote may kick off the stone. A blade throws a spark." },
   { id: "multi", name: "Another", desc: "One more knife, blade, or mote." },
   { id: "area", name: "Reach", desc: "Attacks travel farther. Blades grow longer." },
   { id: "regen", name: "Slow Close", desc: "Wounds remember how to shut. +1 HP/s." },
@@ -266,6 +267,7 @@ function lockPlayer(p) {
     "atkSpd",
     "projectiles",
     "pierce",
+    "ricochet",
     "area",
     "magnet",
     "regen",
@@ -518,6 +520,7 @@ function startRun(classId, difficulty) {
     atkSpd: 1,
     projectiles: spec.projectiles,
     pierce: 0,
+    ricochet: 0,
     area: 1,
     magnet: 48,
     regen: 0,
@@ -663,6 +666,9 @@ function applyUpgrade(id) {
         break;
       case "pierce":
         p.pierce += 1;
+        break;
+      case "ricochet":
+        p.ricochet += 1;
         break;
       case "multi":
         p.projectiles += 1;
@@ -853,6 +859,7 @@ function fireWeapons(dt) {
             p.orbitHits.set(e.id, G.t);
             hurtEnemy(e, dmg, p.x, p.y);
             audio.hit();
+            throwSpark(p, e, dmg);
           }
         }
       }
@@ -891,6 +898,8 @@ function fireWeapons(dt) {
         pierce: p.pierce,
         kind: "knife",
         hit: new Set(),
+        bounces: 0,
+        ricochet: p.ricochet,
       });
     }
   } else {
@@ -910,6 +919,8 @@ function fireWeapons(dt) {
         kind: "missile",
         hit: new Set(),
         targetId: t.id,
+        bounces: 0,
+        ricochet: p.ricochet,
       });
     }
   }
@@ -1088,10 +1099,52 @@ function updateEnemies(dt) {
   for (let i = 0; i < G.enemies.length; i++) unstick(G.enemies[i]);
 }
 
+function throwSpark(p, enemy, dmg) {
+  if (!p.ricochet || G.t - (p.sparkAt || 0) < 0.28) return;
+  if (Math.random() > Math.min(0.8, 0.34 * p.ricochet)) return;
+  p.sparkAt = G.t;
+  const a = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+  G.bullets.push({
+    x: enemy.x,
+    y: enemy.y,
+    vx: Math.cos(a) * 380,
+    vy: Math.sin(a) * 380,
+    r: 3,
+    life: 0.55,
+    damage: dmg * 0.7,
+    pierce: 0,
+    kind: "spark",
+    hit: new Set([enemy.id]),
+    bounces: 0,
+    ricochet: p.ricochet,
+  });
+}
+
+function glance(b, dt) {
+  if (!(b.bounces < b.ricochet) || Math.random() >= 0.65) return false;
+  b.x -= b.vx * dt;
+  b.y -= b.vy * dt;
+  if (G.map.circleHitsWall(b.x, b.y, 2)) return false;
+  const hitX = G.map.circleHitsWall(b.x + Math.sign(b.vx || 1) * 4, b.y, 2);
+  const hitY = G.map.circleHitsWall(b.x, b.y + Math.sign(b.vy || 1) * 4, 2);
+  if (hitX) b.vx *= -1;
+  if (hitY) b.vy *= -1;
+  if (!hitX && !hitY) {
+    b.vx *= -1;
+    b.vy *= -1;
+  }
+  b.bounces += 1;
+  b.life = Math.max(b.life, 0.45);
+  b.targetId = 0;
+  b.x += Math.sign(b.vx || 1) * 3;
+  b.y += Math.sign(b.vy || 1) * 3;
+  return !G.map.circleHitsWall(b.x, b.y, 2);
+}
+
 function updateBullets(dt) {
   for (let i = G.bullets.length - 1; i >= 0; i--) {
     const b = G.bullets[i];
-    if (b.kind === "missile") {
+    if (b.kind === "missile" && b.targetId) {
       const target = G.enemies.find((e) => e.id === b.targetId) || nearestEnemies(1)[0];
       if (target) {
         const desired = Math.atan2(target.y - b.y, target.x - b.x);
@@ -1108,9 +1161,15 @@ function updateBullets(dt) {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.life -= dt;
-    if (b.life <= 0 || G.map.circleHitsWall(b.x, b.y, 2)) {
+    if (b.life <= 0) {
       G.bullets.splice(i, 1);
       continue;
+    }
+    if (G.map.circleHitsWall(b.x, b.y, 2)) {
+      if (!glance(b, dt)) {
+        G.bullets.splice(i, 1);
+        continue;
+      }
     }
     for (const e of G.enemies) {
       if (b.hit.has(e.id)) continue;
@@ -1664,7 +1723,15 @@ function drawPlayer() {
 function drawBullets() {
   for (const b of G.bullets) {
     const [x, y] = worldToScreen(b.x, b.y);
-    if (b.kind === "missile") {
+    if (b.kind === "spark") {
+      const a = Math.atan2(b.vy, b.vx);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.fillStyle = "#e8c36a";
+      ctx.fillRect(-5, -1.2, 10, 2.4);
+      ctx.restore();
+    } else if (b.kind === "missile") {
       ctx.fillStyle = "#9b74c4";
       ctx.beginPath();
       ctx.arc(x, y, 5, 0, TAU);

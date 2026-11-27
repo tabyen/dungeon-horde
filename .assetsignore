@@ -1,5 +1,6 @@
 .git
 .wrangler
+docs
 node_modules
 dist
 test

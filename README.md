@@ -46,6 +46,13 @@ Put the printed `database_id` into `wrangler.toml`, then `npm run deploy`. The g
 
 Phones and tablets: open the same URL, tap Descend, pick a champion, pick how dark, drag anywhere to walk. Attacks still fire themselves. Add to Home Screen if you want it fullscreen.
 
+## iPhone, iPad, and Mac app
+
+`apple/Crawler.xcodeproj` is a native SwiftUI shell (WKWebView) around the same
+game — bundled offline, with haptics, keep-awake, a share sheet for room codes,
+and natively persisted best runs. See [apple/README.md](apple/README.md) and the
+plan in [docs/ios-mac-app-plan.md](docs/ios-mac-app-plan.md).
+
 ## Difficulty
 
 After the champion: **Lantern** (easy, most light), **Candle** (normal, a little light), **No Light** (hard, almost dark). Less light is harder. Spawn rate, enemy health and damage, your HP, how far you can see, and how soon elites arrive all change.

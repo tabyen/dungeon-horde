@@ -7,3 +7,6 @@ node_modules/
 dist/
 .wrangler/
 .dev.vars
+xcuserdata/
+*.xcuserstate
+DerivedData/

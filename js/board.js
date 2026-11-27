@@ -1,4 +1,5 @@
 import { BOARDS, formatRoomCode, parseName, parseRoomCode } from "./validate.js";
+import { native, store } from "./native.js";
 
 const NAME_KEY = "crawler-name";
 const ROOM_KEY = "crawler-room";
@@ -17,21 +18,21 @@ export function apiBase() {
 }
 
 export function savedName() {
-  return localStorage.getItem(NAME_KEY) || "";
+  return store.get(NAME_KEY) || "";
 }
 
 export function savedRoom() {
-  return localStorage.getItem(ROOM_KEY) || "";
+  return store.get(ROOM_KEY) || "";
 }
 
 function setSavedName(name) {
-  if (name) localStorage.setItem(NAME_KEY, name);
-  else localStorage.removeItem(NAME_KEY);
+  if (name) store.set(NAME_KEY, name);
+  else store.remove(NAME_KEY);
 }
 
 function setSavedRoom(code) {
-  if (code) localStorage.setItem(ROOM_KEY, code);
-  else localStorage.removeItem(ROOM_KEY);
+  if (code) store.set(ROOM_KEY, code);
+  else store.remove(ROOM_KEY);
 }
 
 export async function api(path, opts) {
@@ -299,6 +300,11 @@ export function bindBoard({ getDifficulty, className }) {
       roomInput.value = data.display || formatRoomCode(data.code);
       setSavedRoom(data.code);
       const share = `${PUBLIC_ORIGIN}/?room=${data.code}`;
+      if (native.share(`Join my Crawler room ${data.display} — ${share}`)) {
+        status(statusEl, `Room ${data.display}.`);
+        refresh();
+        return;
+      }
       let copied = false;
       try {
         await navigator.clipboard.writeText(`${data.display} ${share}`);
@@ -344,7 +350,7 @@ export function bindBoard({ getDifficulty, className }) {
 export async function startSession({ board, classId }) {
   const data = await api("/api/sessions", {
     method: "POST",
-    body: JSON.stringify({ game: GAME, board, classId }),
+    body: JSON.stringify({ game: GAME, board, classId, platform: native.platform }),
   });
   return data.id;
 }

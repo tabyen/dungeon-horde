@@ -1,3 +1,5 @@
+import {playtest} from "./playtest.js";
+import files from "../dist/game.json";
 import {
   BOARDS,
   CLASS_IDS,
@@ -291,6 +293,7 @@ const CSP = [
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
+  "form-action 'self'",
   "frame-ancestors 'none'",
 ].join("; ");
 
@@ -302,12 +305,17 @@ const privacyPage = `<!DOCTYPE html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Crawler — Privacy</title>
-    <style>${pageStyle}</style>
+    <link rel="stylesheet" href="/info.css">
   </head>
   <body>
     <main>
       <h1>Privacy</h1>
-      <p>Crawler can be played without an account. There are no ads and no analytics tools.</p>
+      <p>Crawler has no ads. The original game needs no account. Crawler II requires an individual invitation.</p>
+      <h2>Crawler II playtest</h2>
+      <p>A secure cookie remembers your invitation for 30 days. Sign out on the title screen to end that session. Your last 50 runs are stored in this browser. You can clear site data to remove them.</p>
+      <p>Sharing is optional. When enabled, new journals are sent to the developer, including completed, abandoned and interrupted games. They include a tester ID linked to your invitation, time, build, dungeon layout, class, gifts, combat events and results. Pending journals can retry on this device. Reports are private and used for game balancing. Sign out and reenter without sharing to stop future reports. For deletion, contact the developer who gave you the invitation. Do not post your code publicly.</p>
+      <p>IP addresses are used to limit repeated requests. Your playtest code is stored as a hash.</p>
+      <h2>Original Crawler</h2>
       <p>The game keeps a name, a room code, a difficulty, and a best run on this device. That stays on the device.</p>
       <p>If you sign the wall, the game sends your name, class, difficulty, floor, kills, level, and how long the run lasted to the Crawler server. The server also stores the IP address long enough to slow down repeated requests. Names on the wall can be seen by other players in the same room, or on the public wall if you leave the room blank.</p>
       <p>If you report a name, the game sends that name, the difficulty, the room code, and an optional note. Reports are not shown to other players.</p>
@@ -324,7 +332,7 @@ const supportPage = `<!DOCTYPE html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Crawler — Support</title>
-    <style>${pageStyle}</style>
+    <link rel="stylesheet" href="/info.css">
   </head>
   <body>
     <main>
@@ -348,7 +356,7 @@ function withPageHeaders(res) {
   const headers = new Headers(res.headers);
   headers.set("Content-Security-Policy", CSP);
   headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("Referrer-Policy", "same-origin");
   headers.set("X-Frame-Options", "DENY");
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
@@ -356,6 +364,17 @@ function withPageHeaders(res) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname==="/" && url.searchParams.has("room")) {
+      return Response.redirect(url.origin+"/v1/"+url.search,302);
+    }
+    if (url.pathname==="/v2" || url.pathname.startsWith("/v2/")) {
+      try {
+        const response=await playtest(req,env.DB,files,(kind,n)=>rateOk(env,clientIp(req),kind,n));
+        return withPageHeaders(response);
+      } catch {
+        return withPageHeaders(new Response("Playtest unavailable. Please retry.",{status:503,headers:{"Cache-Control":"no-store"}}));
+      }
+    }
     if (url.pathname.startsWith("/api/")) {
       if (req.method === "OPTIONS") return json(req, { ok: true });
       try {
@@ -374,6 +393,7 @@ export default {
         return json(req, { error: "the wall cracked", detail: String(err?.message || err) }, 500);
       }
     }
+    if (url.pathname === "/info.css") return withPageHeaders(new Response(pageStyle, {headers:{"Content-Type":"text/css"}}));
     if (url.pathname === "/privacy" || url.pathname === "/privacy.html") {
       return withPageHeaders(pageResponse(privacyPage));
     }

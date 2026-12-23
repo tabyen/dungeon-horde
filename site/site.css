@@ -1,0 +1,26 @@
+@font-face{font-family:Cinzel;src:url("/assets/fonts/cinzel-latin-700-normal.woff2")}
+@font-face{font-family:Fell;src:url("/assets/fonts/im-fell-english-latin-400-normal.woff2")}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:linear-gradient(#100e0c96,#0d0908f7),url('/assets/hall.jpg') center/cover fixed #0d0908;color:#f5e9d2;font:20px/1.4 Fell,Georgia,serif}
+main{width:min(910px,93%);padding:32px 0}
+header,footer{text-align:center}h1,h2,.tag,strong,button{font-family:Cinzel,Georgia,serif}
+h1{margin:0;font-size:clamp(40px,9vw,94px);line-height:1.1;letter-spacing:.04em;text-shadow:0 3px 24px #000}
+header p{margin:6px 0 32px;color:#efd29c;font-style:italic}
+.sigil{color:#e7bb6c;font-size:24px}
+.sigil:before,.sigil:after{content:"";display:inline-block;width:75px;background:#ba935e;height:1px;vertical-align:middle;margin:0 12px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+a{color:#e9c788}
+.card,.gate{--gold:#efc478;display:flex;flex-direction:column;padding:34px;text-decoration:none;color:inherit;border:1px solid #98713e;background:linear-gradient(30deg,#120d09 30%,#170d07af),url('/assets/warrior.jpg') center 28%/cover;box-shadow:0 12px 35px #0006,inset 0 0 0 5px #110d0b99}
+.second{--gold:#fab09b;border-color:#a05e52;background-image:linear-gradient(30deg,#160d11 30%,#210e1a99),url('/assets/rogue.jpg')}
+.card:hover,.card:focus-visible{border-color:var(--gold);outline:1px solid var(--gold)}
+.tag,footer{color:var(--gold,#dbb16b);font-size:13px;letter-spacing:.1em}
+h2{margin:58px 0 0;font-size:36px}
+.card p{color:#e4d2bd;margin:6px 0 26px;flex:1}
+strong,button{display:block;background:var(--gold);color:#1e1109;font-size:16px;padding:12px 18px;border:0;cursor:pointer}strong span{float:right}
+footer{margin-top:32px}footer a{margin:0 15px;font-size:16px}
+.gate{max-width:480px;margin:auto;background:#140f0df5;gap:14px;font-size:18px}
+.gate h2,.gate p{margin:0}
+input[type=password]{font:18px monospace;display:block;width:100%;margin-top:6px;letter-spacing:.06em;padding:14px;background:#080605;color:#fff;border:1px solid #947143}
+input[type=checkbox]{width:18px;height:18px;accent-color:#efc478;vertical-align:middle}
+small{color:#d2bfa5} [role=alert]{color:#ff9782}
+@media(max-width:660px){section{grid-template-columns:1fr;gap:14px}.card,.gate{padding:22px}h2{margin-top:12px;font-size:29px}.card p{font-size:17px;margin-bottom:16px}main{padding:18px 0}header p{margin-bottom:14px}footer{margin-top:18px}}

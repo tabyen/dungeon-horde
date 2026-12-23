@@ -1,5 +1,7 @@
 # Crawler
 
+For the dual-version Cloudflare site, invitations and reporting, see [Cloudflare playtest operations](docs/cloudflare-playtest.md).
+
 There is a room at the bottom.
 
 A real-time dungeon horde. Same bones as the old turn-based crawler — BSP halls, Rogue / Warrior / Wizard, scraps of writing on the floor — new loop. You move. Your weapon works without you. The dark does not wait its turn.

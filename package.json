@@ -8,10 +8,15 @@
     "dev": "wrangler d1 migrations apply crawler-scores --local && wrangler dev",
     "test": "node --test test/*.mjs",
     "store:web": "node scripts/store-web.mjs",
-    "deploy": "wrangler d1 migrations apply crawler-scores --remote && wrangler deploy"
+    "deploy": "wrangler d1 migrations apply crawler-scores --remote && wrangler deploy",
+    "build:site": "node scripts/build-site.mjs",
+    "predev": "npm run build:site",
+    "predeploy": "npm run build:site",
+    "playtest": "node scripts/playtest.mjs"
   },
   "type": "module",
   "devDependencies": {
+    "esbuild": "0.28.1",
     "wrangler": "^4.134.0"
   }
 }

@@ -32,7 +32,7 @@ function breakdown(totals) {
 
 function detail(parent, r) {
   if (r.fullClear) line(parent, "h3", "◆ Full Clear · All six crystals and the Heart");
-  line(parent, "p", `${r.phase} · ${r.room} · ${r.crystals} crystal${r.crystals===1?"":"s"} · ${r.kills} kill${r.kills===1?"":"s"} · ${r.hero==="warrior" ? "Shield Bash ×"+r.bashes : r.hero==="wizard" ? "Frost Nova ×"+r.novas : "Shadow Step ×"+r.steps}`);
+  line(parent, "p", `${r.phase} · ${r.room} · ${r.crystals} crystal${r.crystals===1?"":"s"} · ${r.kills} kill${r.kills===1?"":"s"} · ${r.hero==="warrior" ? (r.prototype>=20 ? "Shield Charge ×"+(r.charges||0) : "Shield Bash ×"+r.bashes) : r.hero==="wizard" ? "Frost Nova ×"+r.novas : "Shadow Step ×"+r.steps}`);
   if (r.layout) line(parent,"p",`Elite crossing · ${r.layout.crossing}   /   Shortest escape · ${r.layout.escapeTiles} tiles`);
   if (r.rooms) line(parent,"p",`Rooms explored · ${r.rooms.visited} / ${r.rooms.total}   /   Cleared · ${r.rooms.cleared}`);
   if (r.prototype >= 14 && r.poison) line(parent,"p",`Damage prevented by poison · ${number(r.prevented || 0)}   /   Early dismissals · ${r.dismissals || 0}`);
@@ -45,6 +45,9 @@ function detail(parent, r) {
   line(parent, "p", `${number(r.healed)} HP restored · ${number(r.hp)} / ${r.maxHp} HP left`);
   if (r.prototype>=17) table(parent,"Treasure branches",["Time","Room","Event","Crystals"],
     r.events.filter(e=>/^(Branch |Chest )/.test(e.type)).map(e=>[clock(e.seconds),e.name,e.type,e.crystals]));
+  if (r.charges) table(parent,"Shield Charge",["Time","Room","Tiles","Hits","Axes out"],
+    r.events.filter(e=>e.type==="Shield Charge").map(e=>[clock(e.seconds),e.room,e.tiles??"…",
+      (e.struck??"…")+(e.keeperStunned?" + Keeper":""),e.axesInFlight]));
   table(parent, "Gift choices", ["Time","Source","Picked","Passed over"], r.gifts.map(h => [
     clock(h.seconds), h.source, h.picked || "Unfinished", h.offered.filter(c => c.name !== h.picked).map(c=>c.name).join(", "),
   ]));
@@ -104,7 +107,7 @@ export function bindJournal(history, current, prototype = 7) {
     dialog.showModal();
   }));
   download.addEventListener("click", () => {
-    const data = JSON.stringify({ version: 1, prototype: prototype === 19 ? "Divided Halls" : prototype === 18 ? "Hold the Line" : prototype === 17 ? "Treasure Branches" : prototype === 16 ? "Direct Pursuit" : prototype === 15 ? "The Stronghold" : prototype === 14 ? "Weakening Poison" : prototype === 13 ? "Poisoned Knives" : prototype === 12 ? "Homing Motes" : prototype === 11 ? "Frost Resistance" : prototype >= 9 ? "Stacking Chill" : prototype === 8 ? "Returning Axes" : "Warrior weapons", runs }, null, 2);
+    const data = JSON.stringify({ version: 1, prototype: prototype === 20 ? "Shield Charge" : prototype === 19 ? "Divided Halls" : prototype === 18 ? "Hold the Line" : prototype === 17 ? "Treasure Branches" : prototype === 16 ? "Direct Pursuit" : prototype === 15 ? "The Stronghold" : prototype === 14 ? "Weakening Poison" : prototype === 13 ? "Poisoned Knives" : prototype === 12 ? "Homing Motes" : prototype === 11 ? "Frost Resistance" : prototype >= 9 ? "Stacking Chill" : prototype === 8 ? "Returning Axes" : "Warrior weapons", runs }, null, 2);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([data], { type:"application/json" }));
     link.download = "crawler-playtests-p" + prototype + "-" + new Date().toISOString().slice(0,10) + ".json";

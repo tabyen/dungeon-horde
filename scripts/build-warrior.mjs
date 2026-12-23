@@ -12,6 +12,7 @@ const page = read("index.html")
     'data:'+(path.endsWith(".jpg")?"image/jpeg":"font/woff2")+';base64,'+readFileSync(path).toString("base64"))
   .replace('<script type="module" src="js/game.js"></script>',()=>'<script>'+js+'</script>');
 mkdirSync("dist",{recursive:true});
+writeFileSync("dist/charge20.html",page.replace('<title>Crawler II — Steal the Heart</title>', '<title>Crawler II — Shield Charge</title>'));
 writeFileSync("dist/halls19.html",page.replace('<title>Crawler II — Steal the Heart</title>', '<title>Crawler II — Divided Halls</title>'));
 writeFileSync("dist/hold18.html",page.replace('<title>Crawler II — Steal the Heart</title>', '<title>Crawler II — Hold the Line</title>'));
 writeFileSync("dist/treasure17.html",page.replace('<title>Crawler II — Steal the Heart</title>', '<title>Crawler II — Treasure Branches</title>'));

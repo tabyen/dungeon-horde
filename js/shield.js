@@ -5,10 +5,16 @@ const gifts = [
   ["rush", "Unstoppable", 1, () => "Sprint 40% faster and ignore knockback for 3s after a bash."],
 ];
 
-export function shieldChoices(p) {
+export function shieldChoices(p,charge=false) {
   return gifts.flatMap(([id,name,cap,describe]) => {
     const rank = p[id]+1;
-    return rank > cap ? [] : [{id,name,rank,desc:describe(rank)}];
+    if (rank>cap) return [];
+    let desc=describe(rank);
+    if (charge) {
+      desc=id==="quake" ? `Shield Charge deals ${100*(1+rank)}% weapon damage.` :
+        desc.replace("bashed","hit by Shield Charge").replace("after a bash","from the start of a charge");
+    }
+    return [{id,name,rank,desc}];
   });
 }
 

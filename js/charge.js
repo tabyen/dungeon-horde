@@ -1,0 +1,77 @@
+import {TILE} from "./map.js";
+
+const reach = 6*TILE;
+const speed = reach/0.3;
+
+export function startCharge(g, x, y) {
+  const p=g.player;
+  const length=Math.hypot(x,y);
+  if (length<=0.01) return null;
+  const dx=x/length, dy=y/length;
+  if (g.map.circleHitsWall(p.x+dx*4,p.y+dy*4,p.r)) return null;
+  p.guardUntil=g.t+3;
+  p.immuneUntil=g.t+p.iron;
+  return {x:p.x,y:p.y,dx,dy,born:g.t,distance:0,hit:new Set(),keeperStunned:false,blocked:false};
+}
+
+// Take small steps even at low frame rates so walls and small enemies cannot be skipped.
+export function advanceCharge(g,c,dt,visible,strike) {
+  const p=g.player;
+  function contact(e,keeper=false) {
+    if (e.dead || c.hit.has(e) || (keeper && c.keeperStunned)) return;
+    if (Math.hypot(e.x-p.x,e.y-p.y)>24+(keeper?26:e.r) || !visible(p,e)) return;
+    e.stunnedUntil=Math.max(e.stunnedUntil||0,g.t+2);
+    if (keeper) {
+      c.keeperStunned=true;
+      return;
+    }
+    e.charge=null;
+    e.awake=true;
+    c.hit.add(e);
+    strike(e,p.damage*p.dmgMul*(1+p.quake));
+  }
+  let travel=Math.min(dt*speed,reach-c.distance);
+  while(travel>0) {
+    const step=Math.min(4,travel);
+    const x=p.x+c.dx*step, y=p.y+c.dy*step;
+    if(g.map.circleHitsWall(x,y,p.r)) {
+      c.blocked=true;
+      break;
+    }
+    p.x=x;
+    p.y=y;
+    c.distance+=step;
+    travel-=step;
+    for(const enemy of g.enemies) contact(enemy);
+    if(g.keeper) contact(g.keeper,true);
+  }
+  return c.blocked || c.distance>=reach-0.001;
+}
+
+export function drawCharge(ctx,c,now,screen) {
+  const age=now-c.born;
+  if(age>0.55) return;
+  ctx.save();
+  ctx.translate(...screen(c.x,c.y));
+  ctx.rotate(Math.atan2(c.dy,c.dx));
+  ctx.globalAlpha=Math.min(1,(0.55-age)*4);
+  const d=c.distance;
+  const gold=ctx.createLinearGradient(0,0,d+1,0);
+  gold.addColorStop(0,"#ffd27200");
+  gold.addColorStop(1,"#ffc15288");
+  ctx.fillStyle=gold;
+  ctx.fillRect(0,-16,d,32);
+  ctx.strokeStyle="#ffe4a7";
+  ctx.lineWidth=2;
+  for(const side of [-1,1]){
+    ctx.beginPath();
+    ctx.moveTo(d*0.35,side*10);
+    ctx.lineTo(d,side*18);
+    ctx.stroke();
+  }
+  ctx.lineWidth=5;
+  ctx.beginPath();
+  ctx.arc(d,0,21,-1.2,1.2);
+  ctx.stroke();
+  ctx.restore();
+}

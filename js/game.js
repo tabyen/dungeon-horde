@@ -3,6 +3,7 @@ import { pursuitSpeed, steer } from "./steering.js";
 import { weakenedHit, poison, tickPoison, spreadPoison, drawPoison, poisonChoices } from "./poison.js";
 import { moteDamage, grantCrown } from "./motes.js";
 import { weapons, attackRate, sweep, throwAxe, advanceAxe, drawSteel } from "./warrior.js";
+import { startCharge, advanceCharge, drawCharge } from "./charge.js";
 import { bash, bashRadius, guardFactor, shieldChoices } from "./shield.js";
 import { frostChoices, castNova, freeze, chill, moteChill, frozenDeath, drawStacks, drawFrost, drawIce } from "./frost.js";
 import { newRun, event as track, recordHit, offer, choose, snapshot, historyStore } from "./playtest.js";
@@ -99,11 +100,12 @@ const directTrial = stronghold && !location.pathname?.endsWith("/stronghold15.ht
 const branches = directTrial && !location.pathname?.endsWith("/pursuit16.html");
 const holdTrial = branches && !location.pathname?.endsWith("/treasure17.html");
 const wings = holdTrial && !location.pathname?.endsWith("/hold18.html");
-const prototype = wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const chargeTrial = wings && !location.pathname?.endsWith("/halls19.html");
+const prototype = chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -217,9 +219,10 @@ const ui = {
 
 const G = {
   mode: "title",
-  classId: poisonTrial ? "rogue" : stackTrial ? "wizard" : "warrior",
+  classId: chargeTrial ? "warrior" : poisonTrial ? "rogue" : stackTrial ? "wizard" : "warrior",
   fields: [],
   bashFx: null,
+  charging: null,
   difficulty: "candle",
   t: 0,
   floor: 1,
@@ -427,7 +430,7 @@ function len(x, y) {
 }
 
 function skillName() {
-  return G.classId === "warrior" ? "Shield Bash" : G.classId === "wizard" ? "Frost Nova" : "Shadow Step";
+  return G.classId === "warrior" ? (chargeTrial ? "Shield Charge" : "Shield Bash") : G.classId === "wizard" ? "Frost Nova" : "Shadow Step";
 }
 
 function selectHero(id) {
@@ -442,6 +445,7 @@ function selectHero(id) {
     poisonTrial ? "Knives poison foes for 3s. Green drops show up to three stacks." : "Knives fire automatically.";
   document.getElementById("touch-skill").textContent = skillName();
   document.getElementById("skill-copy").textContent = id === "warrior" ?
+    chargeTrial ? "while moving to charge six tiles. Hit and stun foes for 2s. Walls stop you." :
     "to bash nearby foes. Stun for 2s and take half damage for 3s." : wizard ?
     stackTrial ? "to cast Frost Nova. Only Nova freezes bosses and guardians. It bypasses the 2s thaw protection." : "to cast Frost Nova. Freeze nearby foes for 3s and slow the outer ring for 5s." :
     weakening ? "to leave a decoy and sprint. Use it again to dismiss the decoy and resume throwing knives." :
@@ -451,7 +455,7 @@ function selectHero(id) {
 function startRun(seed, classId = G.classId) {
   selectHero(classId);
   G.fields = [];
-  G.bashFx = null;
+  G.bashFx = G.charging = null;
   ui.step.classList.toggle("ice", classId === "wizard");
   document.getElementById("end-class").textContent = "The " + CLASSES[classId].name;
   const alternate = trialId === "axes" ? "sword" : "axes";
@@ -540,7 +544,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -601,7 +605,7 @@ function openLevelUp(treasure = false) {
   native.haptic("level");
   const wizard = G.classId === "wizard";
   const warrior = G.classId === "warrior";
-  const pool = warrior ? UPGRADES.filter(c => revised || c.id !== "pierce").concat(shieldChoices(G.player))
+  const pool = warrior ? UPGRADES.filter(c => revised || c.id !== "pierce").concat(shieldChoices(G.player,chargeTrial))
     : UPGRADES.concat(wizard ? frostChoices(G.player) : shadowChoices(G.player));
   if (G.classId === "rogue" && !G.player.assassin) pool.push({id: "assassin", name: "Assassin",
     desc: "After Shadow Step ends, your next three volleys deal triple damage."});
@@ -781,13 +785,45 @@ function activateSkill() {
   }
   if (G.cooldown > 0) return;
   if (G.classId === "rogue") return shadowStep();
-  if (G.classId === "warrior") return auth(shieldBash);
+  if (G.classId === "warrior") return auth(chargeTrial ? shieldCharge : shieldBash);
   const hits = castNova(G, visible);
   G.cooldown = G.escaping ? 7 : 20;
   track(run, G, "Frost Nova", hits);
   spawnBurst(G.player.x, G.player.y, "#b4edff", 48, 370);
   audio.frost();
   log(`Frost Nova · ${hits.frozen} frozen · ${hits.slowed} slowed`);
+}
+
+function shieldCharge() {
+  if (G.charging) return;
+  const {ax,ay}=movementInput();
+  const c=startCharge(G,ax,ay);
+  if (!c) return log(Math.hypot(ax,ay)<=0.01 ? "Move to aim your charge" : "Charge blocked by wall");
+  G.charging=G.bashFx=c;
+  G.cooldown=G.escaping ? 7 : 20;
+  track(run,G,"Shield Charge",{axesInFlight:G.player.axes.length});
+  c.event=run.events.at(-1);
+  audio.bash();
+}
+
+function moveCharge(dt) {
+  const p=G.player,c=G.charging;
+  p.moving=true;
+  p.facing=Math.atan2(c.dy,c.dx);
+  const done=advanceCharge(G,c,dt,visible,(enemy,damage)=>{
+    hurtEnemy(enemy,damage,p.x,p.y,"Shield Charge");
+    spawnBurst(enemy.x,enemy.y,"#ffd378",10,130);
+  });
+  pruneDead(G.enemies);
+  if(!done) return;
+  G.charging=null;
+  const struck=c.hit.size;
+  const healing=p.slam && struck ? heal(Math.min(6,struck)*2*p.slam,"Vampiric Slam") : 0;
+  if(healing) showLoot("HP",healing,"#ff8680");
+  Object.assign(c.event,{struck,keeperStunned:c.keeperStunned,tiles:Math.round(c.distance/TILE*10)/10,blocked:c.blocked,healing});
+  c.hit.clear();
+  spawnBurst(p.x,p.y,"#ffd378",18,170);
+  log("Shield Charge · "+(struck+Number(c.keeperStunned))+" stunned"+(c.blocked?" · Wall":""));
 }
 
 function shieldBash() {
@@ -1233,8 +1269,7 @@ function unstick(e) {
   }
 }
 
-function updatePlayer(dt) {
-  const p = G.player;
+function movementInput() {
   let ax = 0;
   let ay = 0;
   if (keys.has("KeyW") || keys.has("ArrowUp")) ay -= 1;
@@ -1246,6 +1281,14 @@ function updatePlayer(dt) {
     ax += stick.dx;
     ay += stick.dy;
   }
+  return {ax,ay,usingKeys};
+}
+
+function updatePlayer(dt) {
+  const p = G.player;
+  if (p.iframes > 0) p.iframes -= dt;
+  if (G.charging) return moveCharge(dt);
+  const {ax,ay,usingKeys}=movementInput();
   const mag = Math.hypot(ax, ay);
   p.moving = mag > 0.01;
   if (p.moving) {
@@ -1255,8 +1298,6 @@ function updatePlayer(dt) {
     p.facing = Math.atan2(ny, nx);
     moveWithWalls(p, nx * speed * dt, ny * speed * dt);
   }
-  if (p.iframes > 0) p.iframes -= dt;
-
 }
 
 // Keep the Keeper outside the damageable enemy pool. Knives pass
@@ -2045,7 +2086,8 @@ function drawPlayer() {
     ctx.save();
     const fx = G.bashFx;
     const elapsed = G.t - fx.born;
-    if (elapsed < 0.38) {
+    if (chargeTrial) drawCharge(ctx,fx,G.t,worldToScreen);
+    else if (elapsed < 0.38) {
       ctx.strokeStyle = "rgba(255,207,112," + (1-elapsed/0.38) + ")";
       ctx.lineWidth = 5;
       ctx.beginPath();

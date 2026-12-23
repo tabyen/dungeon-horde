@@ -47,6 +47,7 @@ export function event(run, g, type, fields = {}) {
     tally(run.incoming, fields.source, fields.amount);
   }
   if (type === "Heal") tally(run, "healed", fields.amount);
+  if (type === "Shield Charge") run.charges=(run.charges||0)+1;
   if (type === "Shield Bash") run.bashes++;
   if (type === "Frost Nova") run.novas++;
   if (type === "Shadow Step") run.steps++;

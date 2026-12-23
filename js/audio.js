@@ -152,6 +152,26 @@ export function createAudio() {
         setTimeout(() => whenRunning(() => beep(659, 0.18, "square", 0.28, 0)), 160);
       });
     },
+    bash() {
+      whenRunning(() => {
+        noise(0.16, 0.33);
+        beep(155, 0.25, "triangle", 0.65, -100);
+        beep(810, 0.18, "sine", 0.16, -250);
+      });
+    },
+    frost() {
+      whenRunning(() => {
+        beep(1175, 0.35, "sine", 0.21, -790);
+        beep(1760, 0.48, "triangle", 0.12, -910);
+        noise(0.2, 0.16);
+      });
+    },
+    footfall() {
+      whenRunning(() => {
+        beep(104, 0.27, "triangle", 0.7, -64);
+        noise(0.09, 0.16);
+      });
+    },
     death() {
       whenRunning(() => {
         beep(220, 0.4, "sawtooth", 0.4, -160);

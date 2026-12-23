@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-weapon="axes8">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>Crawler — There is a room at the bottom</title>
-    <meta name="description" content="A real-time dungeon horde crawler. Move. Survive. Descend." />
+    <title>Crawler II — Steal the Heart</title>
+    <meta name="description" content="A one-floor heist. Choose Warrior, Wizard or Rogue, wake the horde and steal the Heart." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%23140f0c' width='64' height='64'/%3E%3Crect x='26' y='14' width='12' height='22' rx='2' fill='%23c9a35a'/%3E%3Ccircle cx='32' cy='44' r='10' fill='%23e8c36a'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="css/style.css" />
   </head>
@@ -17,7 +17,7 @@
 
     <div id="hud" class="hidden">
       <div id="top">
-        <span id="floor">Floor 1</span>
+        <span id="floor">◆ 0 / 6</span>
         <span id="timer">0:00</span>
         <span id="kills">0 slain</span>
         <button id="btn-pause" class="hud-btn hidden" type="button" aria-label="Pause">Pause</button>
@@ -29,11 +29,14 @@
         <div id="hpbar"><div id="hpfill"></div></div>
         <span id="hptext">0 / 0</span>
       </div>
-      <div id="log"></div>
-      <div id="hint">
-        <span class="copy-desk">WASD to move · attacks fire themselves · Esc pauses · M mutes</span>
-        <span class="copy-touch">Drag to move · attacks fire themselves</span>
+      <div id="brief">
+        <div id="room" class="eyebrow"></div>
+        <div id="objective"></div>
+        <div id="waves"></div>
+        <div id="log"></div>
       </div>
+      <button id="steal" class="hud-btn hidden" type="button" aria-keyshortcuts="E">Steal Heart<span class="copy-desk"> · E</span></button>
+      <button id="step" class="hud-btn" type="button" aria-keyshortcuts="Space">Shield Bash</button>
     </div>
 
     <div id="stick" class="hidden" aria-hidden="true">
@@ -44,95 +47,37 @@
     <div id="title" class="overlay">
       <div class="veil"></div>
       <div class="panel title-panel">
-        <p class="eyebrow">A dungeon crawler</p>
-        <h1>Crawler</h1>
-        <p class="tagline">There is a room at the bottom.</p>
-        <div class="row title-actions">
-          <button id="btn-descend" class="btn" type="button">Descend</button>
-          <button id="btn-board" class="btn ghost" type="button">The wall</button>
+        <img id="warrior-art" class="portrait" src="assets/warrior.jpg" alt="The Warrior" />
+        <img id="wizard-art" class="portrait hidden" src="assets/wizard.jpg" alt="The Wizard" />
+        <img id="rogue-art" class="portrait hidden" src="assets/rogue.jpg" alt="The Rogue" />
+        <div class="mission">
+          <p class="eyebrow">Crawler II &nbsp; ◆ &nbsp; Playtest <span id="version">8</span> · <span id="trial"></span></p>
+          <h1>Steal the Heart</h1>
+          <div class="class-picker" role="group" aria-label="Choose a class">
+            <button type="button" data-hero="warrior" aria-pressed="true">Warrior</button>
+            <button type="button" data-hero="wizard" aria-pressed="false">Wizard</button>
+            <button type="button" data-hero="rogue" aria-pressed="false">Rogue</button>
+          </div>
+          <p>Stand still on <strong class="crystal">blue crystals</strong> for 1.5s. Each wakes a horde. Take four to unlock the Heart or all six for a Full Clear.</p>
+          <p><span id="heart-action">Steal the</span> <strong class="heart">red Heart</strong>. The undying Keeper wakes. XP stops. Flee to the <strong class="exit">gold entrance</strong>.</p>
+          <p class="controls">
+            <span class="copy-desk">Move with WASD or the arrows.</span>
+            <span class="copy-touch">Drag to move.</span>
+            <span id="weapon-copy">Hit three foes each way. Move to steer the stronger return.</span><br />
+            <span class="copy-desk">Press <strong>Space</strong></span>
+            <span class="copy-touch">Tap <strong id="touch-skill">Shield Bash</strong></span>
+            <span id="skill-copy">to bash nearby foes. Stun for 2s and take half damage for 3s.</span>
+          </p>
+          <button id="btn-descend" class="btn" type="button">Enter the dungeon</button>
+          <button class="journal-link" data-journal="all" type="button">Playtest journal</button>
         </div>
-        <p class="fine" id="title-fine">
-          <span class="copy-desk">WASD to move. Your weapon works without you.</span>
-          <span class="copy-touch">Drag to move. Your weapon works without you.</span>
-        </p>
-        <p class="fine" data-portal><a class="portal-link" href="https://tabyen.github.io/game-portal/#dungeon-horde">&larr; back to the portal</a></p>
-      </div>
-    </div>
-
-    <div id="select" class="overlay hidden">
-      <div class="veil dark"></div>
-      <div class="select-wrap">
-        <p class="eyebrow">Choose your champion</p>
-        <h2>Who goes below?</h2>
-        <div class="cards">
-          <button class="card" type="button" data-class="rogue">
-            <img src="assets/rogue.jpg" alt="Rogue" />
-            <div class="card-body">
-              <h3>Rogue</h3>
-              <p class="tag">Swift and deadly.</p>
-              <p>High agility, thin armour. Knives find the nearest throat.</p>
-            </div>
-          </button>
-          <button class="card" type="button" data-class="warrior">
-            <img src="assets/warrior.jpg" alt="Warrior" />
-            <div class="card-body">
-              <h3>Warrior</h3>
-              <p class="tag">Strong and resilient.</p>
-              <p>High HP. A circling blade that never rests.</p>
-            </div>
-          </button>
-          <button class="card" type="button" data-class="wizard">
-            <img src="assets/wizard.jpg" alt="Wizard" />
-            <div class="card-body">
-              <h3>Wizard</h3>
-              <p class="tag">Fragile but powerful.</p>
-              <p>Homing motes of sickly light. Stay at the edge of the dark.</p>
-            </div>
-          </button>
-        </div>
-        <p class="fine" id="select-fine">
-          <span class="copy-desk">Press 1, 2, or 3 — or click a card.</span>
-          <span class="copy-touch">Tap a champion.</span>
-        </p>
-      </div>
-    </div>
-
-    <div id="difficulty" class="overlay hidden">
-      <div class="veil dark"></div>
-      <div class="select-wrap">
-        <p class="eyebrow">How dark?</p>
-        <h2>Pick a light</h2>
-        <div class="diff-cards">
-          <button class="choice diff-card" type="button" data-diff="lantern">
-            <span class="key">1</span>
-            <h3>Lantern</h3>
-            <p class="tag">A wide circle.</p>
-            <p>More light. Fewer creatures, softer blows, a little more blood in you.</p>
-          </button>
-          <button class="choice diff-card recommended" type="button" data-diff="candle">
-            <span class="key">2</span>
-            <h3>Candle</h3>
-            <p class="tag">As it is below.</p>
-            <p>A little light. The usual press of bodies. Recommended.</p>
-          </button>
-          <button class="choice diff-card" type="button" data-diff="black">
-            <span class="key">3</span>
-            <h3>No Light</h3>
-            <p class="tag">It follows sound.</p>
-            <p>Almost dark. They come faster, hit harder, and die slower.</p>
-          </button>
-        </div>
-        <p class="fine" id="diff-fine">
-          <span class="copy-desk">Press 1, 2, or 3 — Esc goes back.</span>
-          <span class="copy-touch">Tap how dark. Then you go below.</span>
-        </p>
       </div>
     </div>
 
     <div id="levelup" class="overlay hidden">
       <div class="veil"></div>
       <div class="panel">
-        <p class="eyebrow">The lantern steadies</p>
+        <p id="gift-source" class="eyebrow">The lantern steadies</p>
         <h2>Choose a gift</h2>
         <div id="choices" class="choices"></div>
         <p class="fine" id="level-fine">
@@ -145,65 +90,51 @@
     <div id="pause" class="overlay hidden">
       <div class="veil"></div>
       <div class="panel">
-        <h2>Held breath</h2>
-        <p class="tagline">The dark waits.</p>
+        <p class="eyebrow" id="layout"></p><h2>Held breath</h2>
+        <p class="tagline">Four crystals unlock the Heart.<br />The gold trail marks where you walked.<br />Escape to the entrance.</p>
         <div class="row">
           <button id="btn-resume" class="btn" type="button">Resume</button>
           <button id="btn-mute" class="btn ghost" type="button">Mute</button>
           <button id="btn-title" class="btn ghost" type="button">Abandon</button>
-          <a class="btn ghost" data-portal href="https://tabyen.github.io/game-portal/#dungeon-horde">Portal</a>
         </div>
+        <button class="journal-link" data-journal="latest" type="button">View this run</button>
       </div>
     </div>
 
     <div id="dead" class="overlay hidden">
       <div class="veil"></div>
       <div class="panel">
-        <p class="eyebrow">The walls remember names</p>
-        <h2>You have died.</h2>
+        <p class="eyebrow" id="end-class"></p>
+        <h2 id="result"></h2>
         <p id="dead-stats" class="tagline"></p>
+        <p id="damage-summary"></p>
         <p id="dead-best" class="fine"></p>
-        <div class="dead-sign">
-          <label>Your name <input id="dead-name" maxlength="16" autocomplete="nickname" spellcheck="false" /></label>
-          <button id="btn-dead-submit" class="btn" type="button">Sign the wall</button>
-        </div>
-        <p id="dead-place" class="fine"></p>
-        <ol id="dead-board" class="board-list compact"></ol>
         <div class="row">
-          <button id="btn-retry" class="btn" type="button">Descend again</button>
-          <button id="btn-dead-board" class="btn ghost" type="button">The wall</button>
+          <button id="btn-retry" class="btn" type="button">New dungeon</button>
+          <button id="btn-same" class="btn ghost" type="button">Same map</button>
+          <button id="btn-swap" class="btn ghost" type="button">Switch class</button>
+          <button id="btn-weapon" class="btn ghost" type="button"></button>
+          <button id="btn-alt" class="btn ghost" type="button">Switch class</button>
           <button id="btn-dead-title" class="btn ghost" type="button">Title</button>
-          <a class="btn ghost" data-portal href="https://tabyen.github.io/game-portal/#dungeon-horde">Portal</a>
         </div>
+        <button class="journal-link" data-journal="latest" type="button">View run &amp; gift choices</button>
       </div>
     </div>
 
-    <div id="board" class="overlay hidden">
-      <div class="veil dark"></div>
-      <div class="panel board-panel">
-        <p class="eyebrow">The walls remember names</p>
-        <h2>Longest lantern</h2>
-        <div class="board-fields">
-          <label>Your name <input id="board-name" maxlength="16" autocomplete="nickname" spellcheck="false" /></label>
-          <div class="room-row">
-            <label>Room <input id="board-room" maxlength="9" placeholder="optional" autocomplete="off" spellcheck="false" /></label>
-            <button id="btn-make-room" class="btn ghost" type="button">Make a room</button>
-          </div>
-        </div>
-        <div class="board-tabs" id="board-tabs">
-          <button type="button" data-board="lantern">Lantern</button>
-          <button type="button" data-board="candle">Candle</button>
-          <button type="button" data-board="black">No Light</button>
-        </div>
-        <ol id="board-list" class="board-list"></ol>
-        <p id="board-status" class="fine"></p>
-        <div class="row">
-          <button id="btn-board-submit" class="btn" type="button">Sign the wall</button>
-          <button id="btn-board-close" class="btn ghost" type="button">Back</button>
-        </div>
-      </div>
-    </div>
+    <dialog id="journal" aria-labelledby="journal-title">
+      <header>
+        <h2 id="journal-title">Playtest journal</h2>
+        <form method="dialog"><button class="hud-btn">Close</button></form>
+      </header>
+      <select id="run-select" aria-label="Choose a run"></select>
+      <section id="run-detail" tabindex="0"></section>
+      <footer>
+        <span id="journal-note"></span>
+        <button class="hud-btn" type="button" id="export-runs">Export all · JSON</button>
+      </footer>
+    </dialog>
 
+    <div id="milestone" class="hidden" role="status"></div>
     <div id="note" class="note hidden"></div>
 
     <script type="module" src="js/game.js"></script>

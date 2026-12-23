@@ -47,11 +47,6 @@ function tryGenerate({ width, height, seed }) {
   const set = (x, y, t) => {
     if (x >= 0 && y >= 0 && x < width && y < height) tiles[idx(x, y)] = t;
   };
-  const get = (x, y) => {
-    if (x < 0 || y < 0 || x >= width || y >= height) return TILE_WALL;
-    return tiles[idx(x, y)];
-  };
-
   class Node {
     constructor(x, y, w, h) {
       this.x = x;
@@ -183,6 +178,15 @@ function tryGenerate({ width, height, seed }) {
   const stairs = center(stairRoom);
   set(stairs.x, stairs.y, TILE_STAIRS);
 
+  return assembleMap(width, height, tiles, rooms, spawn, stairs, rng.seed);
+}
+
+export function assembleMap(width, height, tiles, rooms, spawn, stairs, seed) {
+  const get = (x, y) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return TILE_WALL;
+    return tiles[y * width + x];
+  };
+
   const floors = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -222,7 +226,7 @@ function tryGenerate({ width, height, seed }) {
     spawn,
     stairs,
     floors,
-    seed: rng.seed,
+    seed,
     get,
     isWalkable,
     circleHitsWall,

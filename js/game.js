@@ -1,12 +1,22 @@
-import { TILE, TILE_WALL, TILE_STAIRS, generateDungeon, buildFlowField } from "./map.js";
+import {dealGifts,elitePack,reinforcements} from "./branches.js";
+import { pursuitSpeed, steer } from "./steering.js";
+import { weakenedHit, poison, tickPoison, spreadPoison, drawPoison, poisonChoices } from "./poison.js";
+import { moteDamage, grantCrown } from "./motes.js";
+import { weapons, attackRate, sweep, throwAxe, advanceAxe, drawSteel } from "./warrior.js";
+import { bash, bashRadius, guardFactor, shieldChoices } from "./shield.js";
+import { frostChoices, castNova, freeze, chill, moteChill, frozenDeath, drawStacks, drawFrost, drawIce } from "./frost.js";
+import { newRun, event as track, recordHit, offer, choose, snapshot, historyStore } from "./playtest.js";
+import { bindJournal } from "./journal.js";
+import { shadowChoices, shadowValue, smokeStun } from "./shadow.js";
+import { TILE, TILE_WALL, TILE_STAIRS, buildFlowField } from "./map.js";
 import { createAudio } from "./audio.js";
-import { bindBoard, pingSession, startSession } from "./board.js";
-import { native, store } from "./native.js";
+import { native } from "./native.js";
+import { makeStronghold, markCleared, waveSpots } from "./stronghold.js";
+import { makeFloor, roomAt, REQUIRED } from "./heist-map.js";
+import { awaken, nextEnemy, pursue, ambushTile, waveStats } from "./pursuit.js";
+import { drawRelics, drawRadar, drawKeeper, drawLoot } from "./heist-art.js";
 
 const TAU = Math.PI * 2;
-const BEST_KEY = "crawler-best";
-const DIFF_KEY = "crawler-difficulty";
-
 const DIFFICULTIES = {
   lantern: {
     id: "lantern",
@@ -76,6 +86,24 @@ const DIFFICULTIES = {
   },
 };
 
+const standalone = /\/(sword|axes|axes8)\.html$/.test(location.pathname || "");
+const requested = standalone ? document.documentElement.dataset.weapon :
+  new URLSearchParams(location.search).get("weapon");
+const trialId = Object.hasOwn(weapons, requested) ? requested : "axes8";
+const revised = trialId === "axes8";
+const stackTrial = !standalone && !requested;
+const poisonTrial = stackTrial && !location.pathname?.endsWith("/motes12.html");
+const weakening = poisonTrial && !location.pathname?.endsWith("/poison13.html");
+const stronghold = weakening && !location.pathname?.endsWith("/poison14.html");
+const directTrial = stronghold && !location.pathname?.endsWith("/stronghold15.html");
+const branches = directTrial && !location.pathname?.endsWith("/pursuit16.html");
+const holdTrial = branches && !location.pathname?.endsWith("/treasure17.html");
+const wings = holdTrial && !location.pathname?.endsWith("/hold18.html");
+const prototype = wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+document.getElementById("version").textContent = prototype;
+const trial = weapons[trialId];
+if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
+document.getElementById("trial").textContent = wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -92,15 +120,15 @@ const CLASSES = {
   warrior: {
     name: "Warrior",
     hp: 150,
-    speed: 122,
+    speed: 135,
     r: 13,
     color: "#6a5844",
     accent: "#c9b089",
-    weapon: "orbit",
-    cooldown: 0.42,
+    weapon: trialId,
+    cooldown: trial.cooldown,
     damage: 13,
     projectiles: 1,
-    armor: 0.1,
+    armor: revised ? 0.2 : 0.3,
   },
   wizard: {
     name: "Wizard",
@@ -111,7 +139,7 @@ const CLASSES = {
     accent: "#9b74c4",
     weapon: "missile",
     cooldown: 0.7,
-    damage: 16,
+    damage: stackTrial ? 12.8 : 16,
     projectiles: 1,
   },
 };
@@ -130,14 +158,11 @@ const UPGRADES = [
   { id: "haste", name: "Faster Hands", desc: "The work comes quicker. +18% attack speed." },
   { id: "boots", name: "Quiet Boots", desc: "The floor complains less. +14% move speed." },
   { id: "vital", name: "Second Wind", desc: "+25 max HP. A little of it now." },
-  { id: "magnet", name: "Greedy", desc: "Light pulls the remnants closer." },
-  { id: "pierce", name: "Through", desc: "Projectiles pass through one more body." },
-  { id: "ricochet", name: "Ricochet", desc: "A knife or mote may kick off the stone. A blade throws a spark." },
-  { id: "multi", name: "Another", desc: "One more knife, blade, or mote." },
-  { id: "area", name: "Reach", desc: "Attacks travel farther. Blades grow longer." },
-  { id: "regen", name: "Slow Close", desc: "Wounds remember how to shut. +1 HP/s." },
+  ...(holdTrial ? [] : [{ id: "pierce", name: "Through", desc: "Projectiles pass through one more body." }]),
+  { id: "ricochet", name: "Ricochet", desc: "A knife or mote may bounce. Warrior hits can throw sparks." },
+  { id: "multi", name: "Another", desc: "One more knife or mote." },
+  { id: "area", name: "Reach", desc: "Extend attack reach by 22%." },
   { id: "armor", name: "Hide", desc: "The dark takes a smaller bite. +15% resist." },
-  { id: "light", name: "Brighter Lantern", desc: "See farther. The light itself stings." },
 ];
 
 function harden(o) {
@@ -151,21 +176,6 @@ harden(CLASSES);
 harden(ENEMY_KINDS);
 harden(UPGRADES);
 
-const NOTES = [
-  "The walls remember names. I've stopped reading them.",
-  "It follows sound. I've learned to hold my breath.",
-  "Level 3. The lights here aren't lanterns.",
-  "I found a room that wasn't on my map. It was on the map when I left.",
-  "Do not eat the blue fungi. Do not eat the blue fungi. Do not eat the—",
-  "Seven days below. My compass points down now.",
-  "Someone has been here recently. The torch was still warm.",
-  "The scratches on this door spell a word in a language I do not know.",
-  "Left my mark at every junction. Someone has been erasing them.",
-  "It didn't attack me. It just watched. That's worse.",
-  "There is a room at the bottom. I've been told not to open it.",
-  "The bones here are arranged too carefully to be accidental.",
-];
-
 const audio = createAudio();
 const keys = new Set();
 const stick = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
@@ -178,13 +188,16 @@ let H = 0;
 const ui = {
   hud: document.getElementById("hud"),
   title: document.getElementById("title"),
-  select: document.getElementById("select"),
-  difficulty: document.getElementById("difficulty"),
   levelup: document.getElementById("levelup"),
   pause: document.getElementById("pause"),
   dead: document.getElementById("dead"),
-  board: document.getElementById("board"),
-  note: document.getElementById("note"),
+  step: document.getElementById("step"),
+  steal: document.getElementById("steal"),
+  objective: document.getElementById("objective"),
+  waves: document.getElementById("waves"),
+  result: document.getElementById("result"),
+  milestone: document.getElementById("milestone"),
+  room: document.getElementById("room"),
   floor: document.getElementById("floor"),
   timer: document.getElementById("timer"),
   kills: document.getElementById("kills"),
@@ -195,24 +208,22 @@ const ui = {
   choices: document.getElementById("choices"),
   deadStats: document.getElementById("dead-stats"),
   deadBest: document.getElementById("dead-best"),
-  hint: document.getElementById("hint"),
   pauseBtn: document.getElementById("btn-pause"),
   stick: document.getElementById("stick"),
   knob: document.getElementById("stick-knob"),
   muteBtn: document.getElementById("btn-mute"),
-  titleFine: document.getElementById("title-fine"),
-  selectFine: document.getElementById("select-fine"),
   levelFine: document.getElementById("level-fine"),
 };
 
 const G = {
   mode: "title",
-  classId: "rogue",
+  classId: poisonTrial ? "rogue" : stackTrial ? "wizard" : "warrior",
+  fields: [],
+  bashFx: null,
   difficulty: "candle",
   t: 0,
   floor: 1,
   kills: 0,
-  spawnCredit: 0,
   nextId: 1,
   player: null,
   enemies: [],
@@ -225,15 +236,19 @@ const G = {
   camX: 0,
   camY: 0,
   shake: 0,
-  log: [],
   noteT: 0,
-  usedNotes: [],
   flow: null,
   flowAt: -1,
   choices: [],
-  whisper45: false,
-  whisperMite: false,
-  whisperHusk: false,
+  waves: [],
+  count: 0,
+  channel: 0,
+  stealing: false,
+  target: null,
+  escaping: false,
+  keeper: null,
+  decoy: null,
+  cooldown: 0,
 };
 
 let writeDepth = 0;
@@ -271,10 +286,8 @@ function lockPlayer(p) {
     "ricochet",
     "area",
     "magnet",
-    "regen",
     "armor",
     "light",
-    "lightDmg",
     "iframes",
     "xp",
     "xpNeed",
@@ -290,69 +303,12 @@ lockField(G, "floor");
 lockField(G, "player");
 Object.seal(G);
 
-let playerRef = null;
-let tampered = false;
-
-function voidRun(why) {
-  if (tampered) return;
-  tampered = true;
-  stopSession();
-  sessionId = null;
-  sessionReady = Promise.resolve(null);
-  if (why) log("The wall looks away.");
-}
-
-function playerIntact() {
-  const p = G.player;
-  if (!p || p !== playerRef) return false;
-  const hp = Object.getOwnPropertyDescriptor(p, "hp");
-  const dmg = Object.getOwnPropertyDescriptor(p, "dmgMul");
-  if (!hp || hp.configurable || typeof hp.get !== "function") return false;
-  if (!dmg || dmg.configurable) return false;
-  return true;
-}
-
 function pruneDead(list) {
   let w = 0;
   for (let i = 0; i < list.length; i++) {
     if (!list[i].dead) list[w++] = list[i];
   }
   list.length = w;
-}
-
-let sessionId = null;
-let pingTimer = null;
-let sessionLive = false;
-let sessionReady = Promise.resolve(null);
-
-function stopSession() {
-  sessionLive = false;
-  if (pingTimer) {
-    clearInterval(pingTimer);
-    pingTimer = null;
-  }
-}
-
-function beginSession() {
-  stopSession();
-  sessionId = null;
-  sessionLive = true;
-  sessionReady = startSession({ board: G.difficulty, classId: G.classId })
-    .then((id) => {
-      if (sessionLive) {
-        sessionId = id;
-        pingTimer = setInterval(() => {
-          if (!sessionLive || !sessionId) return;
-          pingSession(sessionId, Math.round(G.t * 1000), {
-            kills: G.kills,
-            floor: G.floor,
-            level: G.player ? G.player.level : 1,
-          }).catch(() => {});
-        }, 7000);
-      }
-      return id;
-    })
-    .catch(() => null);
 }
 
 function resize() {
@@ -363,6 +319,7 @@ function resize() {
   const bw = Math.floor(W * dpr);
   const bh = Math.floor(H * dpr);
   if (canvas.width !== bw || canvas.height !== bh) {
+    snapCamera();
     canvas.width = bw;
     canvas.height = bh;
     canvas.style.width = `${W}px`;
@@ -400,37 +357,38 @@ function D() {
   return DIFFICULTIES[G.difficulty] || DIFFICULTIES.candle;
 }
 
-function markLastDifficulty() {
-  const last = store.get(DIFF_KEY) || "candle";
-  document.querySelectorAll(".diff-card").forEach((btn) => {
-    btn.classList.toggle("last-pick", btn.dataset.diff === last);
-  });
+let run = null;
+const journalHistory = historyStore(() => localStorage, prototype);
+const journal = bindJournal(journalHistory, () => run && snapshot(run, G, "Playing"), prototype);
+
+function saveRun(outcome) {
+  if (!run) return;
+  journalHistory.add(snapshot(run, G, outcome));
+  run = null;
 }
 
+window.addEventListener("pagehide", () => {
+  if (run) journalHistory.add(snapshot(run, G, "Interrupted"));
+});
+
 function setMode(mode) {
+  if (mode === "title") saveRun("Abandoned");
   G.mode = mode;
-  if (mode !== "play") endStick();
+  if (mode !== "play") hide(ui.milestone);
+  if (mode !== "play") {
+    endStick();
+  }
   native.keepAwake(mode === "play" || mode === "levelup");
   if (mode === "pause") audio.suspend();
   else if (mode === "play" && !document.hidden) audio.resume();
   hide(ui.title);
-  hide(ui.select);
-  hide(ui.difficulty);
   hide(ui.levelup);
   hide(ui.pause);
   hide(ui.dead);
-  hide(ui.board);
   hide(ui.pauseBtn);
   if (mode === "title") {
     hide(ui.hud);
     show(ui.title);
-  } else if (mode === "select") {
-    hide(ui.hud);
-    show(ui.select);
-  } else if (mode === "difficulty") {
-    hide(ui.hud);
-    markLastDifficulty();
-    show(ui.difficulty);
   } else if (mode === "play") {
     show(ui.hud);
     show(ui.pauseBtn);
@@ -444,23 +402,12 @@ function setMode(mode) {
   } else if (mode === "dead") {
     show(ui.hud);
     show(ui.dead);
-  } else if (mode === "board") {
-    hide(ui.hud);
-    show(ui.board);
-    board.openFrom(board.cameFrom());
   }
 }
 
 function log(msg) {
-  G.log.unshift(msg);
-  if (G.log.length > 4) G.log.pop();
-  ui.log.innerHTML = G.log.map((line) => `<div>${line}</div>`).join("");
-}
-
-function showNote(text) {
-  ui.note.textContent = text;
-  show(ui.note);
-  G.noteT = 4.2;
+  ui.log.textContent = msg;
+  G.noteT = 3;
 }
 
 function hash(x, y) {
@@ -479,29 +426,57 @@ function len(x, y) {
   return Math.hypot(x, y) || 1;
 }
 
-function distToSegment(px, py, x1, y1, x2, y2) {
-  const vx = x2 - x1;
-  const vy = y2 - y1;
-  const len2 = vx * vx + vy * vy;
-  if (len2 < 1e-6) return Math.hypot(px - x1, py - y1);
-  let t = ((px - x1) * vx + (py - y1) * vy) / len2;
-  if (t < 0) t = 0;
-  else if (t > 1) t = 1;
-  return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+function skillName() {
+  return G.classId === "warrior" ? "Shield Bash" : G.classId === "wizard" ? "Frost Nova" : "Shadow Step";
 }
 
-function startRun(classId, difficulty) {
-  board.clearPending();
-  G.classId = classId;
-  G.difficulty = DIFFICULTIES[difficulty] ? difficulty : G.difficulty || "candle";
-  store.set(DIFF_KEY, G.difficulty);
-  G.spawnCredit = 0;
+function selectHero(id) {
+  G.classId = id;
+  const wizard = id === "wizard";
+  document.querySelectorAll("[data-hero]").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.hero === id)));
+  document.getElementById("wizard-art").classList.toggle("hidden", !wizard);
+  document.getElementById("rogue-art").classList.toggle("hidden", id !== "rogue");
+  document.getElementById("warrior-art").classList.toggle("hidden", id !== "warrior");
+  document.getElementById("weapon-copy").textContent = id === "warrior" ? trial.copy : wizard ? (stackTrial ? "Motes slow foes. Freeze most foes in 3 hits, Brutes in 4 and Husks in 5." : "Motes seek enemies.") :
+    weakening ? "Knives poison for 3s. Each green drop cuts enemy damage by 10%, up to 30%." :
+    poisonTrial ? "Knives poison foes for 3s. Green drops show up to three stacks." : "Knives fire automatically.";
+  document.getElementById("touch-skill").textContent = skillName();
+  document.getElementById("skill-copy").textContent = id === "warrior" ?
+    "to bash nearby foes. Stun for 2s and take half damage for 3s." : wizard ?
+    stackTrial ? "to cast Frost Nova. Only Nova freezes bosses and guardians. It bypasses the 2s thaw protection." : "to cast Frost Nova. Freeze nearby foes for 3s and slow the outer ring for 5s." :
+    weakening ? "to leave a decoy and sprint. Use it again to dismiss the decoy and resume throwing knives." :
+    "to use Shadow Step. Leave a decoy and sprint for 3 seconds.";
+}
+
+function startRun(seed, classId = G.classId) {
+  selectHero(classId);
+  G.fields = [];
+  G.bashFx = null;
+  ui.step.classList.toggle("ice", classId === "wizard");
+  document.getElementById("end-class").textContent = "The " + CLASSES[classId].name;
+  const alternate = trialId === "axes" ? "sword" : "axes";
+  const swapWeapon = document.getElementById("btn-weapon");
+  swapWeapon.hidden = stackTrial;
+  swapWeapon.textContent = "Same map · " + (revised ? "Original axes" : weapons[alternate].name);
+  swapWeapon.onclick = () => {
+    location.href = standalone ? alternate + ".html?seed=" + G.map.seed :
+      "?weapon=" + alternate + "&seed=" + G.map.seed;
+  };
+  const others = Object.keys(CLASSES).filter(id => id !== classId);
+  ["btn-swap", "btn-alt"].forEach((id,i) => {
+    const button = document.getElementById(id);
+    button.textContent = "Same map · " + CLASSES[others[i]].name;
+    button.onclick = () => startRun(G.map.seed, others[i]);
+  });
+  G.difficulty = "lantern";
   G.nextId = 1;
-  G.whisper45 = false;
-  G.whisperMite = false;
-  G.whisperHusk = false;
-  G.log = [];
-  tampered = false;
+  G.count = G.cooldown = G.channel = G.shake = 0;
+  G.escaping = false;
+  G.keeper = null;
+  G.target = G.decoy = null;
+  G.stealing = false;
+  G.waves = [];
+  keys.clear();
   ui.log.innerHTML = "";
   const spec = CLASSES[classId];
   const d = D();
@@ -527,88 +502,76 @@ function startRun(classId, difficulty) {
     ricochet: 0,
     area: 1,
     magnet: 48,
-    regen: 0,
+    assassin: false,
+    volleys: 0,
+    stackFrost: stackTrial && classId === "wizard", coldSnap: 0,
+    frostStats: {motes:0, chain:0, kills:0},
+    deepFreeze: 0, shatter: 0, permafrost: 0, chainFrost: 0,
+    poisonKnives: poisonTrial && classId === "rogue",
+    venom: 0, contagion: 0, nightshade: 0,
+    poisonStats: {kills:0,spread:0,stepDamage:0},
+    shadowKnives: 0,
+    vanish: 0,
+    smoke: 0,
     armor: spec.armor || 0,
     light: d.light,
-    lightDmg: 0,
     facing: 0,
     moving: false,
     iframes: 0,
     xp: 0,
     xpNeed: 6,
     level: 1,
-    orbitAngle: 0,
-    orbitHits: new Map(),
+    quake: 0, iron: 0, slam: 0, rush: 0, sparkAt: -1,
+    guardUntil: 0, immuneUntil: 0,
+    slash: null, axes: [],
     pendingLevels: 0,
   };
   lockPlayer(p);
   Object.seal(p);
-  playerRef = p;
   auth(() => {
     G.t = 0;
     G.floor = 1;
     G.kills = 0;
     G.player = p;
   });
-  buildFloor(true);
+  buildFloor(seed);
+  run = newRun(G, prototype);
+  if (wings) run.layout = {
+    gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
+    escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
+  };
+  run.trial = wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
-  log(`${d.name}. You descend into the dark.`);
+  log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
   native.haptic("descend");
   resize();
   snapCamera();
   updateHud();
   render();
-  beginSession();
 }
 
-function buildFloor(first) {
-  G.map = generateDungeon();
-  const spawn = G.map.spawn;
-  G.player.x = G.map.worldX(spawn.x);
-  G.player.y = G.map.worldY(spawn.y);
-  snapCamera();
-  G.enemies.length = 0;
-  G.bullets.length = 0;
-  G.gems.length = 0;
-  G.particles.length = 0;
-  G.floaters.length = 0;
-  G.pickups.length = 0;
-  const d = D();
+function buildFloor(seed) {
+  G.map = stronghold ? makeStronghold(seed,branches,wings) : makeFloor(seed);
+  G.map.trail = new Set();
+  G.map.home = buildFlowField(G.map, G.map.spawn.x, G.map.spawn.y);
+  document.getElementById("layout").textContent = "Dungeon " + G.map.seed;
+  if (wings) document.querySelector("#pause .tagline").textContent =
+    "An elite guards the crossing. You can slip past or slay the leader for the chest. Four crystals unlock the Heart. Stop on it and press E or tap Steal Heart. Follow your gold trail home.";
+  else if (branches) document.querySelector("#pause .tagline").textContent =
+    "Four optional chests favor class gifts. Defeat gold-marked leaders to unlock three of them. Every two crystals strengthen unexplored rooms. Four unlock the Heart. Follow your gold trail home.";
+  else if (G.map.large) document.querySelector("#pause .tagline").textContent =
+    "Teal rooms are cleared. Hordes can still follow you inside. Four crystals unlock the Heart. Follow your gold trail home.";
+  Object.assign(G.player, G.map.entrance);
+  G.enemies = [];
+  G.bullets = [];
+  G.gems = [];
+  G.particles = [];
+  G.floaters = [];
+  G.pickups = [{ kind: "note", ...G.map.note, r: 8 }];
+  if (G.map.large) G.pickups.push(...G.map.vials);
   G.flow = null;
-  G.flowAt = -1;
-  G.spawnCredit = first ? 0.25 * d.spawn : 1.2 * d.spawn;
-  placePickups();
-  const n = first ? d.startEnemies : d.startEnemies + 1;
-  for (let i = 0; i < n; i++) spawnEnemy(i === 0 && !first ? "runner" : "crawler");
-}
-
-function placePickups() {
-  const rooms = G.map.rooms.slice(1);
-  const count = Math.min(D().pickups, rooms.length);
-  for (let i = 0; i < count; i++) {
-    const room = rooms[i];
-    const tx = room.x + 1 + ((room.w - 2) * Math.random()) | 0;
-    const ty = room.y + 1 + ((room.h - 2) * Math.random()) | 0;
-    if (!G.map.isWalkable(tx, ty)) continue;
-    const kind = i === 0 ? "note" : i % 2 === 0 ? "health" : "fuel";
-    G.pickups.push({
-      x: G.map.worldX(tx),
-      y: G.map.worldY(ty),
-      kind,
-      r: 8,
-    });
-  }
-}
-
-function nextNote() {
-  if (G.usedNotes.length >= NOTES.length) G.usedNotes = [];
-  let pick;
-  do {
-    pick = NOTES[(Math.random() * NOTES.length) | 0];
-  } while (G.usedNotes.includes(pick) && G.usedNotes.length < NOTES.length);
-  G.usedNotes.push(pick);
-  return pick;
+  for (const resident of G.map.residents) spawnEnemy(resident.kind, resident, true);
 }
 
 function xpNeeded(level) {
@@ -617,7 +580,9 @@ function xpNeeded(level) {
 
 function gainXp(amount) {
   const p = G.player;
-  p.xp += amount * D().xpMul;
+  const earned = amount * D().xpMul;
+  p.xp += earned;
+  showLoot("XP", earned, "#86e0ff");
   while (p.xp >= p.xpNeed) {
     p.xp -= p.xpNeed;
     p.level += 1;
@@ -627,23 +592,43 @@ function gainXp(amount) {
   if (p.pendingLevels > 0 && G.mode === "play") openLevelUp();
 }
 
-function openLevelUp() {
+function openLevelUp(treasure = false) {
+  const level = G.player.level - G.player.pendingLevels + 1;
+  const opening = G.target?.chest && G.channel > 0;
+  document.getElementById("gift-source").textContent = treasure ? (branches ? "Treasure · " + CLASSES[G.classId].name : "Treasure chest opened") :
+    `Level up · ${level}` + (opening ? " · Chest still opening" : "");
   audio.level();
   native.haptic("level");
-  const pool = UPGRADES.slice();
-  const choices = [];
-  while (choices.length < 3 && pool.length) {
-    const i = (Math.random() * pool.length) | 0;
-    choices.push(pool.splice(i, 1)[0]);
+  const wizard = G.classId === "wizard";
+  const warrior = G.classId === "warrior";
+  const pool = warrior ? UPGRADES.filter(c => revised || c.id !== "pierce").concat(shieldChoices(G.player))
+    : UPGRADES.concat(wizard ? frostChoices(G.player) : shadowChoices(G.player));
+  if (G.classId === "rogue" && !G.player.assassin) pool.push({id: "assassin", name: "Assassin",
+    desc: "After Shadow Step ends, your next three volleys deal triple damage."});
+  if (G.player.poisonKnives) pool.push(...poisonChoices(G.player));
+  if (warrior && revised) {
+    // Replace individual cards without mutating the shared, frozen upgrade definitions.
+    for (const [i,c] of pool.entries()) {
+      if (c.id === "multi") pool[i] = {...c,desc:"Add 40% of the base throw rate."};
+      if (c.id === "pierce") pool[i] = {...c,desc:`Hit up to ${4+G.player.pierce} foes in each direction.`};
+    }
   }
+  if (wizard && stackTrial) {
+    for (const [i,c] of pool.entries()) {
+      if (c.id === "multi") pool[i] = {...c,desc:`Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
+      if (c.id === "pierce") pool[i] = {...c,desc:"Hit one more foe. Each successive hit deals 30% less damage and applies full Chill."};
+    }
+  }
+  const choices = dealGifts(pool,UPGRADES,branches && treasure);
   G.choices = choices;
+  offer(run, G, treasure);
   ui.choices.innerHTML = choices
     .map(
       (c, i) => `
       <button class="choice" type="button" data-i="${i}">
         <span class="key">${i + 1}</span>
-        <h3>${c.name}</h3>
-        <p>${c.desc}</p>
+        <h3>${c.name}${c.rank ? " · " + c.rank : ""}</h3>
+        <p>${warrior && !revised && c.id === "multi" ? `Make ${G.player.projectiles + 1} evenly spaced ${trialId === "axes" ? "throws" : "sweeps"} per cycle.` : wizard && !stackTrial && c.id === "multi" ? `Fire ${G.player.projectiles + 1} homing motes per volley.` : c.desc}</p>
       </button>`
     )
     .join("");
@@ -651,9 +636,13 @@ function openLevelUp() {
 }
 
 function applyUpgrade(id) {
+  choose(run, id);
   const p = G.player;
   auth(() => {
     switch (id) {
+      case "assassin":
+        p.assassin = true;
+        break;
       case "damage":
         p.dmgMul *= 1.25;
         break;
@@ -665,10 +654,26 @@ function applyUpgrade(id) {
         break;
       case "vital":
         p.maxHp += 25;
-        p.hp = Math.min(p.maxHp, p.hp + 25);
+        heal(25, "Second Wind");
         break;
-      case "magnet":
-        p.magnet += 42;
+      case "nightshade":
+      case "coldSnap":
+      case "chainFrost":
+        p[id] = 1;
+        break;
+      case "deepFreeze":
+      case "shatter":
+      case "quake":
+      case "iron":
+      case "slam":
+      case "rush":
+      case "permafrost":
+      case "venom":
+      case "contagion":
+      case "shadowKnives":
+      case "vanish":
+      case "smoke":
+        p[id] = Math.min(3, p[id] + 1);
         break;
       case "pierce":
         p.pierce += 1;
@@ -682,15 +687,8 @@ function applyUpgrade(id) {
       case "area":
         p.area *= 1.22;
         break;
-      case "regen":
-        p.regen += 1;
-        break;
       case "armor":
         p.armor = Math.min(0.65, p.armor + 0.15);
-        break;
-      case "light":
-        p.light += 70;
-        p.lightDmg += 2.2;
         break;
     }
   });
@@ -699,85 +697,295 @@ function applyUpgrade(id) {
   else setMode("play");
 }
 
-function pickSpawnTile(kind) {
-  const p = G.player;
-  const minD = kind === "mite" ? 110 : 240;
-  const span = kind === "mite" ? 150 : 220;
-  const base = kind === "mite" ? 130 : 320;
-  for (let i = 0; i < 24; i++) {
-    const ang = Math.random() * TAU;
-    const d = base + Math.random() * span;
-    const x = p.x + Math.cos(ang) * d;
-    const y = p.y + Math.sin(ang) * d;
-    const tx = Math.floor(x / TILE);
-    const ty = Math.floor(y / TILE);
-    if (!G.map.isWalkable(tx, ty)) continue;
-    if (Math.hypot(x - p.x, y - p.y) < minD) continue;
-    return { x: G.map.worldX(tx), y: G.map.worldY(ty) };
+function visible(a, b) {
+  const samples = Math.ceil(Math.sqrt(dist2(a, b)) / 8);
+  for (let i = 1; i < samples; i++) {
+    const x = a.x + (b.x - a.x) * i / samples;
+    const y = a.y + (b.y - a.y) * i / samples;
+    if (!G.map.isWalkable(Math.floor(x / TILE), Math.floor(y / TILE))) return false;
   }
-  const far = G.map.floors.filter((t) => {
-    const dx = G.map.worldX(t.x) - p.x;
-    const dy = G.map.worldY(t.y) - p.y;
-    return dx * dx + dy * dy > minD * minD;
-  });
-  const t = far.length ? far[(Math.random() * far.length) | 0] : G.map.floors[(Math.random() * G.map.floors.length) | 0];
-  return { x: G.map.worldX(t.x), y: G.map.worldY(t.y) };
+  return true;
 }
 
-function enemyKindForTime(t) {
-  const delay = D().eliteDelay;
-  const roll = Math.random();
-  if (t > 150 * delay && roll < 0.1) return "husk";
-  if (t > 95 * delay && roll < 0.12) return "watcher";
-  if (t > 70 * delay && roll < 0.18) return "mite";
-  if (t > 55 * delay && roll < 0.22) return "brute";
-  if (t > 22 * delay && roll < 0.42) return "runner";
-  return "crawler";
-}
-
-function enemyHpMul() {
-  const d = D();
-  const floorMul = 1 + (G.floor - 1) * 0.16;
-  const t = Math.max(0, G.t - 50);
-  const timeMul = 1 + d.ramp * Math.pow(t / 110, 1.38);
-  const lanternMul = G.player ? 1 + d.ramp * Math.max(0, G.player.level - 1) * 0.08 : 1;
-  return floorMul * timeMul * lanternMul * d.enemyHp;
-}
-
-function enemyDmgMul() {
-  const d = D();
-  const t = Math.max(0, G.t - 50);
-  return d.enemyDmg * (1 + d.ramp * Math.min(1.2, t / 300));
-}
-
-function enemyCapNow() {
-  const d = D();
-  return d.enemyCap + Math.floor(G.t * 0.12 * d.ramp);
-}
-
-function spawnEnemy(kind, at) {
-  if (G.enemies.length >= enemyCapNow()) return;
+function spawnEnemy(kind, at, resident = false) {
   const spec = ENEMY_KINDS[kind];
-  if (!spec) return;
-  const pos = at || pickSpawnTile(kind);
-  const hp = spec.hp * enemyHpMul();
+  const directSpeed = directTrial ? pursuitSpeed(kind, at) : null;
+  const tier = at.rank ? waveStats(at.rank) : null;
+  const baseHP = at.king ? 380 : at.guardian ? 245 : spec.hp;
+  const hp = at.leader ? at.leaderHP : baseHP * (holdTrial && resident && !at.guardian ? 1.25 : tier?.hp ?? 1);
+  const patrol = at.patrol?.map(point => ({
+    ...point, flow: buildFlowField(G.map, Math.floor(point.x / TILE), Math.floor(point.y / TILE)),
+  }));
   G.enemies.push({
-    id: G.nextId++,
-    kind,
-    x: pos.x,
-    y: pos.y,
-    r: spec.r,
-    hp,
-    maxHp: hp,
-    speed: spec.speed * D().enemySpeed,
-    damage: spec.damage * enemyDmgMul(),
-    xp: spec.xp,
-    color: spec.color,
-    eyes: spec.eyes,
-    resist: spec.resist || 0,
-    charged: kind !== "watcher",
-    hitFlash: 0,
+    ...spec, id: G.nextId++, kind, x: at.x, y: at.y,
+    origin: at.intercept ? "Interception" : at.rank ? "Wave " + at.rank : resident ? "Resident" : G.escaping ? "Pursuit" : "Spawn",
+    homeRoom: resident && G.map.large ? roomAt(G.map,at) : at.homeRoom,
+    patrol, leg: 1, alarm: !!at.alarm || (!!at.patrol && kind === "watcher"),
+    armored: at.armor !== undefined, nextCharge: 0,
+    leader: at.leader,
+    label: at.leader ? at.leader : at.intercept ? "Interceptor" : patrol ? "Patrol " + kind : at.king ? "King" : at.guardian ? "Vault guardian" : kind[0].toUpperCase() + kind.slice(1),
+    r: Math.min(14, spec.r), king: at.king, guardian: at.guardian, resist: at.armor ?? spec.resist,
+    direct: directSpeed !== null,
+    speed: directSpeed ?? (at.guardian ? 121 : kind === "watcher" ? 186 : kind === "brute" ? 78 : kind === "husk" ? 72 : spec.speed),
+    damage: at.king ? 35 : at.guardian ? 27 : spec.damage * (tier?.damage ?? 1),
+    hp, maxHp: hp, awake: !!at.leader || !resident, hitFlash: 0,
   });
+}
+
+function reinforce(wave) {
+  if (G.enemies.length >= 100) return;
+  if (wave.end === Infinity && wave.spawned % 3 === 0) {
+    const point = ambushTile(G.map, G.map.home, G.player);
+    if (point) {
+      wave.spawned++;
+      spawnEnemy("watcher", { ...point, intercept: true });
+      spawnBurst(point.x, point.y, "#ff9e63", 16);
+      return;
+    }
+  }
+  const spots = G.map.large && !G.escaping ? waveSpots(G.map,G.flow) : G.map.floors.filter(({x,y}) => {
+    const d = G.flow.dist[y * G.map.width + x];
+    return d >= 6 && d <= 10;
+  });
+  if (!spots.length) return;
+  const tile = spots[Math.floor(Math.random() * spots.length)];
+  const pos = { x: G.map.worldX(tile.x), y: G.map.worldY(tile.y) };
+  if (wave.end !== Infinity) pos.rank = wave.rank;
+  spawnEnemy(nextEnemy(wave), pos);
+  spawnBurst(pos.x, pos.y, "#d36446", 5);
+}
+
+function dismissDecoy() {
+  const origin = G.decoy;
+  G.decoy = null;
+  if (G.player.assassin) G.player.volleys = 3;
+  if (!G.player.smoke) return;
+  const seconds = shadowValue("smoke", G.player.smoke);
+  for (const enemy of G.enemies) {
+    if (visible(origin, enemy)) smokeStun(enemy, origin, G.t, seconds);
+  }
+  if (G.keeper && visible(origin, G.keeper)) smokeStun(G.keeper, origin, G.t, seconds, true);
+  spawnBurst(origin.x, origin.y, "#c0b2ff", 55, 225);
+  floater(origin.x, origin.y - 22, "Smoke Bomb", "#dfd5ff");
+  audio.hit();
+}
+
+function activateSkill() {
+  if (G.mode !== "play") return;
+  // Dismissal is available even while the original cast is recharging.
+  if (weakening && G.decoy) {
+    track(run, G, "Dismiss decoy", { remaining: G.decoy.life });
+    dismissDecoy();
+    auth(() => { G.player.cd = 0; });
+    return;
+  }
+  if (G.cooldown > 0) return;
+  if (G.classId === "rogue") return shadowStep();
+  if (G.classId === "warrior") return auth(shieldBash);
+  const hits = castNova(G, visible);
+  G.cooldown = G.escaping ? 7 : 20;
+  track(run, G, "Frost Nova", hits);
+  spawnBurst(G.player.x, G.player.y, "#b4edff", 48, 370);
+  audio.frost();
+  log(`Frost Nova · ${hits.frozen} frozen · ${hits.slowed} slowed`);
+}
+
+function shieldBash() {
+  const p = G.player;
+  G.cooldown = G.escaping ? 7 : 20;
+  const { struck, keeperStunned, healing } = bash(G, visible, moveWithWalls);
+  track(run, G, "Shield Bash", { struck: struck.length, keeperStunned });
+  if (p.quake) {
+    for (const e of struck) hurtEnemy(e, p.damage * p.dmgMul * p.quake, p.x, p.y, "Earthquake");
+    pruneDead(G.enemies);
+  }
+  if (healing) showLoot("HP", heal(healing, "Vampiric Slam"), "#ff8680");
+  G.bashFx = {x:p.x, y:p.y, born:G.t};
+  spawnBurst(p.x, p.y, "#ffd378", 52, 380);
+  audio.bash();
+  log("Shield Bash · " + (struck.length + Number(keeperStunned)) + " stunned");
+}
+
+function shadowStep() {
+  if (G.mode !== "play" || G.cooldown > 0) return;
+  const { x, y } = G.player;
+  if (G.decoy) dismissDecoy();
+  const duration = shadowValue("vanish", G.player.vanish) ?? 3;
+  G.decoy = { x, y, life: duration, duration, cd: 0, flow: buildFlowField(G.map, Math.floor(x / TILE), Math.floor(y / TILE)) };
+  G.cooldown = G.escaping ? 7 : 20;
+  track(run, G, "Shadow Step");
+  spawnBurst(x, y, "#97bfea", 20);
+  audio.pickup();
+  log("A shadow takes your place.");
+}
+
+function heal(limit, source) {
+  const amount = Math.min(G.player.maxHp - G.player.hp, limit);
+  G.player.hp += amount;
+  if (amount > 0) track(run, G, "Heal", { source, amount });
+  return amount;
+}
+
+function claim(point) {
+  G.channel = 0;
+  G.target = null;
+  if (point.chest) {
+    if (point.locked || point.taken) return;
+    if (branches) track(run,G,"Chest opened",{name:point.name});
+    point.taken = true;
+    G.player.pendingLevels++;
+    openLevelUp(true);
+    return;
+  }
+  G.shake = 6;
+  audio.descend();
+  if (point === G.map.heart) {
+    G.stealing = false;
+    G.escaping = true;
+    G.keeper = awaken(point, G.t);
+    G.cooldown = 0;
+    G.gems.length = 0;
+    track(run, G, "Heart");
+    const healed = heal(45, "Heart");
+    showLoot(healed ? "HP" : "Full HP", healed, "#ff8680");
+    G.waves.push({ rank: 5, spawned: 0, end: Infinity, next: G.t, interval: 0.57 });
+    spawnBurst(point.x, point.y, "#ff5656", 32);
+    log(skillName() + " every 7s · XP sealed");
+    return;
+  }
+  point.taken = true;
+  G.count++;
+  track(run, G, "Crystal", { name: point.name });
+  if (branches) {
+    for(const at of reinforcements(G.map,G.count)) spawnEnemy(at.kind,at,true);
+  }
+  G.player.dmgMul += 0.12;
+  G.cooldown = 0;
+  if (point.name === "Sanctuary") {
+    const healed = heal(60, "Sanctuary");
+    showLoot(healed ? "HP" : "Full HP", healed, "#ffabab");
+  }
+  G.waves.push({ rank: G.count, spawned: 0, end: G.t + 30,
+    next: G.t, interval: 1 / (0.55 + G.count * 0.085) });
+  spawnBurst(point.x, point.y, "#63dfff", 24);
+  log(branches && !(G.count%2) ? "Unexplored rooms awaken · +12% damage" : "+12% damage · " + skillName() + " ready");
+  if (G.count === REQUIRED || G.count === G.map.crystals.length) {
+    const all = G.count === G.map.crystals.length;
+    ui.milestone.textContent = all ? "◆  All six collected · Escape for a Full Clear" : "Heart unlocked · Two optional crystals remain";
+    G.map.bannerUntil = G.t + 3;
+    audio.level();
+  }
+}
+
+function startSteal() {
+  if (!wings || G.mode !== "play" || G.escaping || G.target !== G.map.heart ||
+      G.count < REQUIRED || G.player.moving || G.stealing) return;
+  G.stealing = true;
+  track(run,G,"Heart channel started");
+}
+
+function updateHeist(dt) {
+  const p = G.player;
+  const { crystals, chests, heart, entrance } = G.map;
+  if (G.fields.length) G.fields = G.fields.filter(f => G.t < Math.max(f.born + 0.66, f.until));
+  const room = roomAt(G.map, p);
+  if (branches && !G.escaping && G.flow) {
+    for (const c of chests) {
+      if (!c.locked || c.warned || roomAt(G.map,c).visited) continue;
+      const tile = Math.floor(c.y/TILE)*G.map.width + Math.floor(c.x/TILE);
+      if (G.flow.dist[tile] > 13) continue;
+      c.warned=true;
+      log(c.name + (c.name===G.map.crossing ? " · Elite crossing ahead" : " nearby · Optional elite chest"));
+      track(run,G,"Branch nearby",{name:c.name});
+    }
+  }
+  if (!G.escaping && room && !room.visited) {
+    room.visited = true;
+    if (room.leader) {
+      for (const at of elitePack(G.map,room,G.count,holdTrial)) {
+        spawnEnemy(at.kind,at,true);
+        spawnBurst(at.x,at.y,"#ffbe68",6);
+      }
+    }
+    const hints = {
+      "Gatehouse": G.map.large ? "Teal rooms are cleared. Hordes can still follow you." : "Return here with the Heart.",
+      "Heart Chamber": "The Keeper sleeps beneath the seal.",
+      Sanctuary: "The crystal restores up to 60 HP.",
+      Vault: "Armour absorbs part of every hit.",
+      Barracks: "A whole company lies in wait.",
+      Gauntlet: "Both ends are guarded.",
+      Crypt: "The dead stir when you channel.",
+      "Throne Room": "Slay the king to claim his crown.",
+      Treasury: "Open the chest for a free gift.",
+      Reliquary: "Open the chest for a free gift.",
+      Watchtower: "The sentry calls nearby guards.",
+      Kennels: G.map.large ? "The pack guards this den." : "The pack patrols these halls.",
+      Infirmary: "Two vials. Leave them here until you need them.",
+      "Great Hall": "Open ground. Watch your flanks.",
+      Temple: "The columns break the line of sight.",
+      Foundry: "Circle the furnaces to split a crowd.",
+      Archive: "Narrow aisles lead around the shelves.",
+      Crossroads: "Choose a retreat before you fight.",
+      Prison: "The cell walls funnel the guards.",
+      Cloister: "A covered walk circles the courtyard.",
+    };
+    if (!branches || room.name!=="Gatehouse") log(room.name===G.map.crossing ? "Slip past or defeat the " + room.leader + " for the chest." :
+      room.leader ? "Defeat the " + room.leader + " to unlock the chest." :
+      branches && room.name==="Treasury" ? "Treasure chests favor your class gifts." : hints[room.name]);
+    if (G.map.large) track(run,G,"Room discovered");
+  }
+  if (branches && !G.escaping) {
+    const branch = room?.leader || room?.name==="Treasury" ? room : null;
+    if (branch !== G.map.branch) {
+      if (G.map.branch) track(run,G,"Branch left",{name:G.map.branch.name});
+      if (branch) track(run,G,"Branch entered",{name:branch.name});
+      G.map.branch=branch;
+    }
+  }
+  if (G.map.large && !G.escaping) markCleared(G.map,G.enemies);
+  ui.room.textContent = (room?.name || "Passage") + (room?.cleared && !G.escaping ? " ✓" : "");
+  G.cooldown = Math.max(0, G.cooldown - dt);
+  if (G.decoy && (G.decoy.life -= dt) <= 0) dismissDecoy();
+  if (G.escaping) {
+    if (dist2(p, entrance) < 32 ** 2) return finish(true);
+  } else {
+    // Remember the explored route so the player can retrace it on the radar.
+    G.map.trail.add(Math.floor(p.y / TILE) * G.map.width + Math.floor(p.x / TILE));
+    const relics = crystals.concat(chests);
+    for (const c of relics) {
+      if (!c.seen && dist2(p, c) <= 225 ** 2 && visible(p, c)) {
+        c.seen = true;
+        audio.gem();
+      }
+    }
+    const near = c => dist2(p, c) < 34 ** 2 && visible(p, c);
+    const target = G.count >= REQUIRED && near(heart) ? heart :
+      relics.find(c => c.seen && !c.taken && near(c));
+    if (target !== G.target || p.moving) {
+      if (G.stealing) track(run,G,"Heart channel canceled");
+      G.stealing = false;
+      G.channel = 0;
+    }
+    G.target = target;
+    if (target && !target.locked && !p.moving && (!wings || target !== heart || G.stealing)) {
+      if (target.ambush) {
+        for (const at of target.ambush) spawnEnemy("runner", {...at,homeRoom:room});
+        target.ambush = null;
+        audio.descend();
+        log("The graves split open.");
+      }
+      G.channel += dt / (target.chest ? 0.8 : 1.5);
+      if (G.channel >= 1) claim(target);
+    }
+  }
+  // Each crystal owns its full independent spawn schedule.
+  G.waves = G.waves.filter(w => G.t < w.end);
+  for (const wave of G.waves) {
+    if (G.t >= wave.next) {
+      reinforce(wave);
+      wave.next += wave.interval;
+    }
+  }
 }
 
 function spawnBurst(x, y, color, n, speed = 80) {
@@ -801,8 +1009,19 @@ function floater(x, y, text, color) {
   G.floaters.push({ x, y, text, color, life: 0.7 });
 }
 
-function hurtEnemy(e, amount, fromX, fromY) {
-  const dealt = amount * (1 - (e.resist || 0));
+function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
+  if (e.dead) return;
+  // A freezing hit can trigger Shatter, but only later hits get bonus damage.
+  const frozen = G.t < e.frozenUntil;
+  if (G.player.stackFrost && weapon === "Motes") moteChill(G,e,visible);
+  const dealt = amount * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1);
+  if (!G.player.stackFrost && frozen && G.player.chainFrost && weapon === "Motes") {
+    const next = G.enemies.find(other => other !== e && !other.dead && !(other.frozenUntil > G.t) &&
+      dist2(e, other) < 110 ** 2 && visible(e, other));
+    if (next) freeze(next, G.t, 2);
+  }
+  e.awake = true;
+  recordHit(run, G, e, weapon, dealt, mote);
   e.hp -= dealt;
   e.hitFlash = 0.08;
   const kb = e.kind === "husk" ? 8 : 28;
@@ -813,11 +1032,38 @@ function hurtEnemy(e, amount, fromX, fromY) {
   if (e.hp <= 0) killEnemy(e);
 }
 
+function poisonDamage(e, amount) {
+  const damage=amount*(1-(e.resist || 0));
+  const stats=G.player.poisonStats;
+  if (G.decoy) stats.stepDamage += Math.min(e.hp,damage);
+  recordHit(run,G,e,"Poison",damage);
+  e.hp-=damage;
+  floater(e.x,e.y-e.r-7,String(Math.max(1,Math.round(damage))),"#bcf875");
+  if (e.hp<=0) {
+    stats.kills++;
+    killEnemy(e);
+  }
+}
+
 function killEnemy(e) {
   if (e.dead) return;
   e.dead = true;
   G.kills += 1;
-  G.gems.push({ x: e.x, y: e.y, v: e.xp, r: 4 + e.xp * 0.4, pull: false });
+  if (e.leader && !G.escaping) {
+    e.homeRoom.chest.locked=false;
+    track(run,G,"Chest unlocked",{name:e.homeRoom.name,leader:e.leader});
+    log(e.homeRoom.name + " · Chest unlocked");
+    audio.gem();
+  }
+  if (e.king && !G.escaping) {
+    track(run, G, "King’s Crown");
+    const reward = grantCrown(G.player, !holdTrial);
+    showLoot("King’s Crown", 0, "#ffcf6e");
+    log("King’s Crown · " + reward);
+    audio.level();
+  }
+  G.cooldown = Math.max(0, G.cooldown - 1);
+  if (!G.escaping) G.gems.push({ x: e.x, y: e.y, v: e.xp, r: 4 + e.xp * 0.4, pull: false });
   spawnBurst(e.x, e.y, e.color, 10, 110);
   if (e.kind === "brute" && Math.random() < 0.28) {
     G.pickups.push({ x: e.x, y: e.y, kind: "health", r: 8 });
@@ -825,15 +1071,29 @@ function killEnemy(e) {
   if (e.kind === "watcher" && Math.random() < 0.45) {
     G.pickups.push({ x: e.x, y: e.y, kind: "fuel", r: 8 });
   }
+  if (e.poison && G.player.contagion) {
+    const targets = spreadPoison(G,e,visible);
+    G.player.poisonStats.spread += targets.length;
+    for (const target of targets) spawnBurst(target.x,target.y,"#aff451",5,65);
+  }
+  if (G.player.stackFrost && G.t < e.frozenUntil) frozenDeath(G,e);
+  if (G.t < e.frozenUntil && G.player.shatter) {
+    spawnBurst(e.x,e.y,"#82eaff",20,175);
+    for (const other of G.enemies.slice()) {
+      if (!other.dead && dist2(e,other) < 100 ** 2 && visible(e,other)) {
+        hurtEnemy(other, G.player.damage * G.player.dmgMul * G.player.shatter * 0.75, e.x, e.y, "Shatter");
+      }
+    }
+  }
   if (e.kind === "husk") {
-    spawnEnemy("mite", { x: e.x + 12, y: e.y });
-    spawnEnemy("mite", { x: e.x - 12, y: e.y });
+    spawnEnemy("mite", { x: e.x + 12, y: e.y, homeRoom:e.homeRoom });
+    spawnEnemy("mite", { x: e.x - 12, y: e.y, homeRoom:e.homeRoom });
   }
 }
 
-function nearestEnemies(n) {
-  const p = G.player;
+function nearestEnemies(n, p = G.player, exclude = null) {
   return G.enemies
+    .filter(e => !e.dead && !exclude?.has(e.id) && e.awake && dist2(p, e) < (290 * G.player.area) ** 2 && visible(p, e))
     .map((e) => ({ e, d: dist2(p, e) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, n)
@@ -842,65 +1102,63 @@ function nearestEnemies(n) {
 
 function fireWeapons(dt) {
   const p = G.player;
-  p.cd -= dt;
-  if (p.weapon === "orbit") {
-    p.orbitAngle += dt * (2.4 * p.atkSpd);
-    const count = p.projectiles;
-    const inner = Math.max(4, p.r * 0.35);
-    const radius = 42 * p.area;
-    const thick = 10;
-    const dmg = p.damage * p.dmgMul;
-    for (let i = 0; i < count; i++) {
-      const a = p.orbitAngle + (TAU * i) / count;
-      const ca = Math.cos(a);
-      const sa = Math.sin(a);
-      const x1 = p.x + ca * inner;
-      const y1 = p.y + sa * inner;
-      const x2 = p.x + ca * radius;
-      const y2 = p.y + sa * radius;
-      for (const e of G.enemies) {
-        if (distToSegment(e.x, e.y, x1, y1, x2, y2) < e.r + thick) {
-          const last = p.orbitHits.get(e.id) || 0;
-          if (G.t - last > 0.28 / p.atkSpd) {
-            p.orbitHits.set(e.id, G.t);
-            hurtEnemy(e, dmg, p.x, p.y);
-            audio.hit();
-            throwSpark(p, e, dmg);
-          }
-        }
-      }
+  // The Rogue stays silent during Shadow Step. The decoy owns its
+  // firing timer but reads the Rogue's current weapon upgrades.
+  const source = G.decoy || p;
+  if (G.decoy && !p.shadowKnives) return;
+  source.cd -= dt;
+  if (p.classId === "warrior") {
+    const strike = (e, label, damage) => {
+      hurtEnemy(e, damage, p.x, p.y, label);
+      audio.hit();
+      throwSpark(p,e,damage);
+    };
+    p.axes = p.axes.filter(a => advanceAxe(a,dt,p,G.enemies,G.map,visible,strike));
+    if (p.cd > 0) return;
+    const aim = nearestEnemies(1,p)[0];
+    if (!aim || dist2(p,aim) > (trial.reach*p.area+aim.r)**2) return;
+    // Spread the extra attacks evenly, so each swing or throw can retarget.
+    p.cd = p.cooldown / attackRate(p);
+    p.facing = Math.atan2(aim.y-p.y,aim.x-p.x);
+    const damage = p.damage*p.dmgMul*trial.multiplier;
+    if (p.weapon === "sword") {
+      const duration = Math.min(0.21,p.cd);
+      const arc = sweep(p,aim,G.enemies,visible,moveWithWalls,(e,label)=>strike(e,label,damage));
+      p.slash = {...arc,duration,until:G.t+duration,direction:-(p.slash?.direction || 1)};
+    } else {
+      p.axes.push(throwAxe(p,aim,damage));
     }
-    if (p.orbitHits.size > 80) {
-      for (const id of p.orbitHits.keys()) {
-        if (!G.enemies.some((e) => e.id === id)) p.orbitHits.delete(id);
-      }
-    }
+    audio.shoot();
     return;
   }
 
-  if (p.cd > 0) return;
-  const targets = nearestEnemies(p.projectiles);
+  if (source.cd > 0) return;
+  const targets = nearestEnemies(p.projectiles, source);
   if (!targets.length) return;
 
-  p.cd = p.cooldown / p.atkSpd;
+  source.cd = p.cooldown / p.atkSpd;
   audio.shoot();
 
   if (p.weapon === "knives") {
     const aim = targets[0];
-    const base = Math.atan2(aim.y - p.y, aim.x - p.x);
-    p.facing = base;
+    const base = Math.atan2(aim.y - source.y, aim.x - source.x);
+    if (!G.decoy) p.facing = base;
+    const critical = !G.decoy && p.volleys > 0;
+    if (critical) p.volleys--;
+    const scale = G.decoy ? shadowValue("shadowKnives", p.shadowKnives) : critical ? 3 : 1;
     const n = p.projectiles;
     const spread = 0.2;
     for (let i = 0; i < n; i++) {
       const a = base + (i - (n - 1) / 2) * spread;
       G.bullets.push({
-        x: p.x,
-        y: p.y,
+        x: source.x,
+        y: source.y,
+        shadow: !!G.decoy, critical,
         vx: Math.cos(a) * 420,
         vy: Math.sin(a) * 420,
         r: 4,
         life: 0.7 * p.area,
-        damage: p.damage * p.dmgMul,
+        damage: p.damage * p.dmgMul * scale,
         pierce: p.pierce,
         kind: "knife",
         hit: new Set(),
@@ -909,7 +1167,11 @@ function fireWeapons(dt) {
       });
     }
   } else {
+    p.facing = Math.atan2(targets[0].y - p.y, targets[0].x - p.x);
     const n = p.projectiles;
+    // Simultaneous motes aimed at the same enemy would overlap for their entire flight.
+    const repeats = Math.floor((n - 1) / targets.length);
+    const spacing = Math.min(0.085, source.cd * 0.55 / Math.max(1, repeats));
     for (let i = 0; i < n; i++) {
       const t = targets[i % targets.length];
       const a = Math.atan2(t.y - p.y, t.x - p.x);
@@ -922,7 +1184,8 @@ function fireWeapons(dt) {
         life: 1.4 * p.area,
         damage: p.damage * p.dmgMul,
         pierce: p.pierce,
-        kind: "missile",
+        kind: "missile", extra: i > 0,
+        delay: Math.floor(i / targets.length) * spacing,
         hit: new Set(),
         targetId: t.id,
         bounces: 0,
@@ -959,21 +1222,6 @@ function refreshFlow() {
   G.flowAt = G.t;
 }
 
-function steerEnemy(e, p) {
-  const flow = G.flow;
-  if (flow) {
-    const tx = Math.max(0, Math.min(flow.w - 1, Math.floor(e.x / TILE)));
-    const ty = Math.max(0, Math.min(flow.h - 1, Math.floor(e.y / TILE)));
-    const i = ty * flow.w + tx;
-    if (flow.dist[i] > 0 && flow.dist[i] < 32767) {
-      const ntx = tx + flow.dx[i];
-      const nty = ty + flow.dy[i];
-      return [G.map.worldX(ntx) - e.x, G.map.worldY(nty) - e.y];
-    }
-  }
-  return [p.x - e.x, p.y - e.y];
-}
-
 function unstick(e) {
   if (!G.map.circleHitsWall(e.x, e.y, e.r)) return;
   const cx = (Math.floor(e.x / TILE) + 0.5) * TILE;
@@ -998,53 +1246,120 @@ function updatePlayer(dt) {
     ax += stick.dx;
     ay += stick.dy;
   }
-  const mag = len(ax, ay);
+  const mag = Math.hypot(ax, ay);
   p.moving = mag > 0.01;
   if (p.moving) {
     const nx = ax / mag;
     const ny = ay / mag;
-    const speed = usingKeys ? p.speed : p.speed * Math.min(1, mag);
+    const speed = p.speed * (usingKeys ? 1 : Math.min(1, mag)) * (G.decoy || (p.rush && G.t < p.guardUntil) ? 1.4 : 1);
     p.facing = Math.atan2(ny, nx);
     moveWithWalls(p, nx * speed * dt, ny * speed * dt);
   }
   if (p.iframes > 0) p.iframes -= dt;
-  if (p.regen > 0 && p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
 
-  const stair = G.map.stairs;
-  if (Math.hypot(p.x - G.map.worldX(stair.x), p.y - G.map.worldY(stair.y)) < 18) {
-    G.floor += 1;
-    p.hp = Math.min(p.maxHp, p.hp + p.maxHp * D().stairHeal);
-    log("A staircase. You go deeper.");
-    audio.descend();
-    native.haptic("descend");
-    buildFloor(false);
+}
+
+// Keep the Keeper outside the damageable enemy pool. Knives pass
+// through it, and anything it tramples leaves no loot or kill credit.
+function updateKeeper(dt) {
+  const k = G.keeper;
+  const p = G.player;
+  if (G.t < k.rises || G.t < k.stunnedUntil) return;
+  if (G.t >= k.footfall) {
+    audio.footfall();
+    k.footfall = G.t + Math.min(0.8, 0.36 + Math.sqrt(dist2(p, k)) / 1000);
   }
+  const distracted = G.decoy && dist2(k, G.decoy) < 310 ** 2;
+  pursue(k, G.t, dt * chill(G, k), distracted ? G.decoy.flow : G.flow, distracted ? G.decoy : p);
+  for (const e of G.enemies) {
+    if (dist2(k, e) < (26 + e.r) ** 2 && visible(k, e)) {
+      e.dead = true;
+      spawnBurst(e.x, e.y, "#ec5632", 9);
+    }
+  }
+  pruneDead(G.enemies);
+  if (!distracted && G.t >= k.strike && dist2(k, p) < 36 ** 2 && visible(k, p)) {
+    k.strike = G.t + 1;
+    damagePlayer(52, p.x - k.x, p.y - k.y, "Keeper");
+  }
+}
+
+function damagePlayer(amount, dx, dy, source, origin = "Keeper", stacks = 0) {
+  const p = G.player;
+  const before = p.hp;
+  const guard = guardFactor(p, G.t);
+  if (!guard) return;
+  const {loss, prevented} = weakenedHit(before, amount * (1 - p.armor) * guard, stacks);
+  p.hp = before - loss;
+  track(run, G, "Hit", { source, origin, amount: loss, ...(stacks ? {stacks, prevented} : {}) });
+  p.iframes = D().iframes;
+  G.shake = 9;
+  audio.hurt();
+  native.haptic("hurt");
+  spawnBurst(p.x, p.y, "#c44a3a", 8, 90);
+  const dist = Math.hypot(dx, dy) || 1;
+  if (!p.rush || G.t >= p.guardUntil) moveWithWalls(p, dx / dist * 10, dy / dist * 10);
+  if (!p.hp) finish(false);
+}
+
+// Lock the charge direction before the attack. A sidestep or decoy
+// can waste the King's charge, and a wall stops it immediately.
+function chargeKing(e, target, dt) {
+  if (!e.charge && G.t >= e.nextCharge && dist2(e, target) < 295 ** 2 && visible(e, target)) {
+    const angle = Math.atan2(target.y - e.y, target.x - e.x);
+    e.charge = { dx: Math.cos(angle), dy: Math.sin(angle), start: G.t + 0.62 };
+    e.nextCharge = G.t + 3.4;
+    audio.footfall();
+  }
+  const c = e.charge;
+  if (!c) return false;
+  if (G.t < c.start) return true;
+  const dx = c.dx * 460 * dt, dy = c.dy * 460 * dt;
+  if (G.t >= c.start + 0.55 || G.map.circleHitsWall(e.x + dx, e.y + dy, e.r)) {
+    e.charge = null;
+    return false;
+  }
+  e.x += dx;
+  e.y += dy;
+  return true;
 }
 
 function updateEnemies(dt) {
   const p = G.player;
-  const d = D();
-  const timeMul = 1 + (G.t * 0.012 + (G.floor - 1) * 0.18) * d.ramp;
-  G.spawnCredit += dt * (0.9 + G.t * 0.035 + (G.floor - 1) * 0.25) * d.spawn;
-  while (G.spawnCredit >= 1) {
-    G.spawnCredit -= 1;
-    spawnEnemy(enemyKindForTime(G.t));
-    if (G.t > d.extraRunnerAt && Math.random() < d.extraRunner) spawnEnemy("runner");
-    if (G.t > 90 * d.eliteDelay && Math.random() < 0.22 * d.ramp) spawnEnemy("mite");
-  }
-
-  for (let i = 0; i < G.enemies.length; i++) {
-    const e = G.enemies[i];
+  for (const e of G.enemies) {
     const dx = p.x - e.x;
     const dy = p.y - e.y;
     const dist = Math.hypot(dx, dy) || 1;
-    if (e.kind === "watcher" && !e.charged) {
-      if (dist < 170) e.charged = true;
-      else continue;
+    if (G.t < e.stunnedUntil) {
+      e.charge = null;
+      continue;
     }
-    const speed = e.speed * (e.kind === "watcher" ? 1.05 : 1) * Math.min(timeMul, 1.8);
+    if (!e.awake && !G.escaping && (dist > 195 || !visible(p, e))) {
+      if (e.patrol) {
+        if (dist2(e, e.patrol[e.leg]) < 20 ** 2) e.leg = 1 - e.leg;
+        const waypoint = e.patrol[e.leg];
+        const [x, y] = steer(G.map, e, waypoint, waypoint.flow);
+        const scale = 64 * dt / (Math.hypot(x, y) || 1);
+        moveWithWalls(e, x * scale, y * scale);
+      }
+      continue;
+    }
+    e.awake = true;
+    if (e.alarm && !G.escaping) {
+      e.alarm = false;
+      const sound = buildFlowField(G.map, Math.floor(e.x / TILE), Math.floor(e.y / TILE));
+      for (const guard of G.enemies) {
+        const tile = Math.floor(guard.y / TILE) * sound.w + Math.floor(guard.x / TILE);
+        if (sound.dist[tile] <= 17) guard.awake = true;
+      }
+      floater(e.x, e.y - 24, "Alarm!", "#ff9c63");
+      audio.descend();
+    }
+    const fooled = G.decoy && dist2(e, G.decoy) < 310 ** 2;
+    const charging = e.king && chargeKing(e, fooled ? G.decoy : p, dt);
+    const speed = charging ? 0 : e.speed * chill(G, e) * (G.escaping ? 1.12 : 1);
     const step = speed * dt;
-    const [sx, sy] = steerEnemy(e, p);
+    const [sx, sy] = steer(G.map, e, fooled ? G.decoy : p, fooled ? G.decoy.flow : G.flow);
     const sm = Math.hypot(sx, sy) || 1;
     const moved = moveWithWalls(e, (sx / sm) * step, (sy / sm) * step);
     if (moved < step * 0.2) {
@@ -1057,29 +1372,10 @@ function updateEnemies(dt) {
 
     if (e.hitFlash > 0) e.hitFlash -= dt;
 
-    if (p.lightDmg > 0 && dist < p.light * 0.28) {
-      e.hp -= p.lightDmg * dt * (1 - (e.resist || 0));
-      if (e.hp <= 0) {
-        killEnemy(e);
-        continue;
-      }
-    }
-
-    if (dist < e.r + p.r - 1 && p.iframes <= 0 && G.mode === "play") {
-      const dmg = e.damage * (1 - p.armor);
-      p.hp -= dmg;
-      p.iframes = D().iframes;
-      G.shake = 8;
-      audio.hurt();
-      native.haptic("hurt");
-      spawnBurst(p.x, p.y, "#c44a3a", 8, 90);
-      const kb = 90;
-      moveWithWalls(p, (-dx / dist) * kb * dt * 8, (-dy / dist) * kb * dt * 8);
-      if (p.hp <= 0) {
-        p.hp = 0;
-        die();
-        return;
-      }
+    if (!fooled && dist < e.r + p.r - 1 && p.iframes <= 0 && G.mode === "play") {
+      damagePlayer(e.damage * (G.escaping ? 1.22 : 1), -dx, -dy, e.label, e.origin,
+        weakening ? e.poison?.length : 0);
+      if (G.mode !== "play") return;
     }
   }
 
@@ -1152,8 +1448,14 @@ function glance(b, dt) {
 function updateBullets(dt) {
   for (let i = G.bullets.length - 1; i >= 0; i--) {
     const b = G.bullets[i];
-    if (b.kind === "missile" && b.targetId) {
-      const target = G.enemies.find((e) => e.id === b.targetId) || nearestEnemies(1)[0];
+    if (b.kind === "missile") {
+      if (b.delay > 0) {
+        b.delay -= dt;
+        if (b.delay > 0) continue;
+      }
+      const target = G.enemies.find(e => e.id === b.targetId && !e.dead && !b.hit.has(e.id)) ||
+        nearestEnemies(1, b, b.hit)[0];
+      b.targetId = target?.id;
       if (target) {
         const desired = Math.atan2(target.y - b.y, target.x - b.x);
         const cur = Math.atan2(b.vy, b.vx);
@@ -1180,10 +1482,15 @@ function updateBullets(dt) {
       }
     }
     for (const e of G.enemies) {
-      if (b.hit.has(e.id)) continue;
+      if (e.dead || b.hit.has(e.id)) continue;
       if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
+        const mote = b.kind === "missile" && G.player.stackFrost;
+        const damage = mote ? moteDamage(b.damage, b.extra, b.hit.size) : b.damage;
+        const weapon = b.kind === "spark" ? "Sparks" : b.kind === "missile" ? "Motes" :
+          b.shadow ? "Shadow Knives" : b.critical ? "Assassin" : "Knives";
         b.hit.add(e.id);
-        hurtEnemy(e, b.damage, b.x, b.y);
+        if (b.kind === "knife" && G.player.poisonKnives) poison(e,G.t);
+        hurtEnemy(e, damage, b.x, b.y, weapon, mote ? b : null);
         audio.hit();
         spawnBurst(b.x, b.y, "#f0e0b0", 4, 70);
         if (b.hit.size > b.pierce) {
@@ -1214,33 +1521,49 @@ function updateGems(dt) {
   }
 }
 
+// Combine rapid pickups of the same kind so a pile of XP reads as one gain.
+function showLoot(label, amount, color) {
+  let f = G.floaters.find(item => item.label === label && item.life > 0.75);
+  if (!f) {
+    f = { label, color, amount: 0 };
+    G.floaters.push(f);
+  }
+  f.amount += amount;
+  f.text = f.amount ? `+${Number(f.amount.toFixed(2))} ${label}` : label;
+  f.life = 1.25;
+  f.x = G.player.x;
+  f.y = G.player.y - 32;
+  while (G.floaters.some(other => other !== f && other.label && Math.abs(other.x - f.x) < 90 && Math.abs(other.y - f.y) < 18)) {
+    f.y -= 18;
+  }
+}
+
 function updatePickups() {
   const p = G.player;
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const u = G.pickups[i];
+    if (u.reserve && p.hp >= p.maxHp) continue;
     if (Math.hypot(u.x - p.x, u.y - p.y) > p.r + u.r + 4) continue;
     G.pickups.splice(i, 1);
     audio.pickup();
     if (u.kind === "health") {
-      p.hp = Math.min(p.maxHp, p.hp + D().vialHeal);
+      const healed = heal(D().vialHeal, "Potion");
+      showLoot(healed ? "HP" : "Full HP", healed, "#ff9691");
       log("A vial. The wound remembers less.");
     } else if (u.kind === "fuel") {
       p.light += 40;
+      showLoot("Light", 40, "#ffdc77");
       log("Lantern oil. The dark steps back.");
-    } else {
-      const text = nextNote();
-      showNote(text);
-      log("A fragment of writing.");
+    } else if (u.kind === "note") {
+      showLoot("Journal scrap", 0, "#ffe1ab");
+      log(G.classId === "warrior" ? "“The shield staggered even the Keeper.”" : G.classId === "wizard" ? "“Even the Keeper can freeze.”" : "“It followed my shadow. I ran.”");
     }
   }
 }
 
 function updateFx(dt) {
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 18);
-  if (G.noteT > 0) {
-    G.noteT -= dt;
-    if (G.noteT <= 0) hide(ui.note);
-  }
+  if (G.noteT > 0 && (G.noteT -= dt) <= 0) ui.log.textContent = "";
   for (let i = G.particles.length - 1; i >= 0; i--) {
     const q = G.particles[i];
     q.x += q.vx * dt;
@@ -1258,45 +1581,18 @@ function updateFx(dt) {
   }
 }
 
-function die() {
-  audio.death();
-  native.haptic("death");
-  log("You have died.");
-  const rec = {
-    time: G.t,
-    kills: G.kills,
-    floor: G.floor,
-    classId: G.classId,
-    difficulty: G.difficulty,
-    level: G.player.level,
-    sessionId,
-  };
-  stopSession();
-  const pendingId = sessionId;
-  sessionId = null;
-  const prev = JSON.parse(store.get(BEST_KEY) || "null");
-  if (!prev || rec.time > prev.time) store.set(BEST_KEY, JSON.stringify(rec));
-  ui.deadStats.textContent = `${CLASSES[G.classId].name} · ${D().name} · ${fmtTime(G.t)} · ${G.kills} slain · floor ${G.floor} · lantern ${G.player.level}`;
-  const best = JSON.parse(store.get(BEST_KEY) || "null");
-  const bestDiff = best && DIFFICULTIES[best.difficulty] ? DIFFICULTIES[best.difficulty].name : "";
-  ui.deadBest.textContent = best
-    ? `Longest lantern: ${fmtTime(best.time)} (${CLASSES[best.classId].name}${bestDiff ? ", " + bestDiff : ""}, ${best.kills} slain)`
-    : "";
+function finish(won) {
+  document.getElementById("damage-summary").textContent =
+    `${Math.round(run.dealt)} damage dealt · ${Math.round(run.taken)} taken · ${Math.round(run.healed)} HP restored`;
+  saveRun(won ? "Escaped" : "Died");
   setMode("dead");
-  const sign = async () => {
-    if (!playerIntact()) voidRun(false);
-    const sid = tampered ? null : pendingId || (await sessionReady);
-    rec.sessionId = sid;
-    if (sid) {
-      await pingSession(sid, Math.round(rec.time * 1000), {
-        kills: rec.kills,
-        floor: rec.floor,
-        level: rec.level,
-      }).catch(() => {});
-    }
-    await board.onDeath(rec);
-  };
-  sign();
+  if (won) audio.level();
+  else audio.death();
+  const fullClear = won && G.count === G.map.crystals.length;
+  ui.result.textContent = fullClear ? "◆ Full Clear ◆" : won ? "Heart stolen" : "The dark closes in";
+  ui.deadStats.textContent = `Dungeon ${G.map.seed} · ${fmtTime(G.t)} · ${G.count} crystals · ${G.kills} slain`;
+  ui.deadBest.textContent = fullClear ? "All six crystals and the Heart. You made it home." : won ? "You carried the Heart into daylight." :
+    G.escaping ? "The Heart fell on the way home." : "The Heart still beats below.";
 }
 
 function fmtTime(t) {
@@ -1307,10 +1603,32 @@ function fmtTime(t) {
 
 function updateHud() {
   const p = G.player;
-  ui.floor.textContent = W < 600 ? `F${G.floor}` : `Floor ${G.floor} · ${D().name}`;
+  ui.milestone.classList.toggle("hidden", !(G.t < G.map.bannerUntil) || G.escaping);
+  ui.floor.textContent = `◆ ${G.count} / ${G.map.crystals.length}`;
+  const canDismiss = weakening && !!G.decoy;
+  ui.step.classList.toggle("cooling", !canDismiss && G.cooldown > 0);
+  ui.step.textContent = canDismiss ? (isCoarse() ? "Dismiss decoy" : "Dismiss · Space") :
+    skillName() + (G.cooldown > 0 ? ` · ${Math.ceil(G.cooldown)}s` : isCoarse() ? "" : " · Space");
+  const atHeart = wings && !G.escaping && G.target===G.map.heart;
+  ui.steal.classList.toggle("hidden", !atHeart || p.moving || G.stealing);
+  ui.objective.textContent = G.escaping ? "Escape to the gold entrance" :
+    atHeart ? (G.stealing ? "Stealing… Move to cancel" : p.moving ? "Stop to steal the Heart" :
+      isCoarse() ? "Tap Steal Heart to begin" : "Press E to steal the Heart") :
+    G.target?.locked ? "Defeat the gold-marked guard" :
+    G.target?.chest ? (G.channel ? "Opening…" : "Stop to open the chest") :
+    G.target ? (G.channel ? "Channeling…" : "Stop here to channel") :
+    G.count === G.map.crystals.length ? "Steal the Heart for a Full Clear" :
+    G.count >= REQUIRED ? "Heart unlocked · Steal it or explore" : `Find ${REQUIRED-G.count} more crystal${G.count === REQUIRED-1 ? "" : "s"}`;
+  const n = G.waves.length;
+  ui.waves.textContent = G.escaping ? (G.t < G.keeper.rises ? "The Keeper rises…" :
+    G.t < G.keeper.frozenUntil ? "Keeper frozen" :
+    G.t < G.keeper.stunnedUntil ? "Keeper staggered" :
+    G.decoy && dist2(G.keeper, G.decoy) < 310 ** 2 ? "Keeper deceived" : "The Keeper hunts") : n ?
+    `${n} horde${n > 1 ? "s" : ""} · ${Math.ceil(G.waves[0].end-G.t)}s` : "Dormant";
+  if (p.volleys && !G.decoy) ui.waves.textContent += ` · Assassin ×${p.volleys}`;
   ui.timer.textContent = fmtTime(G.t);
   ui.kills.textContent = W < 640 ? `${G.kills}` : `${G.kills} slain`;
-  ui.xp.style.width = `${(p.xp / p.xpNeed) * 100}%`;
+  ui.xp.style.width = G.escaping ? "0%" : `${(p.xp / p.xpNeed) * 100}%`;
   const ratio = p.hp / p.maxHp;
   ui.hpfill.style.width = `${Math.max(0, ratio) * 100}%`;
   ui.hpfill.style.background =
@@ -1365,35 +1683,6 @@ function drawTiles() {
         }
       }
     }
-  }
-}
-
-function drawPickups() {
-  for (const u of G.pickups) {
-    const [x, y] = worldToScreen(u.x, u.y);
-    ctx.beginPath();
-    ctx.arc(x, y, 7, 0, TAU);
-    if (u.kind === "health") ctx.fillStyle = "#8b2c24";
-    else if (u.kind === "fuel") ctx.fillStyle = "#c9a35a";
-    else ctx.fillStyle = "#d8c8a0";
-    ctx.fill();
-    ctx.strokeStyle = "#1a140c";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-}
-
-function drawGems() {
-  for (const g of G.gems) {
-    const [x, y] = worldToScreen(g.x, g.y);
-    ctx.fillStyle = "#7ec8e0";
-    ctx.beginPath();
-    ctx.moveTo(x, y - g.r);
-    ctx.lineTo(x + g.r * 0.7, y);
-    ctx.lineTo(x, y + g.r);
-    ctx.lineTo(x - g.r * 0.7, y);
-    ctx.closePath();
-    ctx.fill();
   }
 }
 
@@ -1549,9 +1838,56 @@ const ENEMY_DRAW = {
 function drawEnemies() {
   for (const e of G.enemies) {
     const [x, y] = worldToScreen(e.x, e.y);
-    const look = Math.atan2(G.player.y - e.y, G.player.x - e.x);
+    const focus = G.decoy && dist2(e, G.decoy) < 310 ** 2 ? G.decoy : G.player;
+    const look = Math.atan2(focus.y - e.y, focus.x - e.x);
     const gait = e.kind === "runner" || e.kind === "mite" ? 16 : e.kind === "watcher" ? 5 : 9;
-    const walk = Math.sin(G.t * gait + e.id);
+    if (e.charge && G.t < e.charge.start) {
+      const c = e.charge;
+      ctx.save();
+      ctx.strokeStyle = "#ff693a";
+      ctx.setLineDash([10, 5]);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let d = 8; d < 255; d += 8) {
+        if (G.map.circleHitsWall(e.x + d*c.dx, e.y + d*c.dy, e.r)) break;
+        ctx.lineTo(x + d*c.dx, y + d*c.dy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (e.armored) {
+      ctx.strokeStyle = "#a1bad6";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, e.r+3, 0, TAU);
+      ctx.stroke();
+    }
+    if (e.leader) {
+      ctx.fillStyle="#ffd568";
+      ctx.beginPath();
+      ctx.moveTo(x,y-19);
+      ctx.lineTo(x-6,y-28);
+      ctx.lineTo(x,y-37);
+      ctx.lineTo(x+6,y-28);
+      ctx.fill();
+    }
+    if (e.king) {
+      ctx.fillStyle = "#ffd568";
+      ctx.beginPath();
+      ctx.moveTo(x - 9, y - 21);
+      for (const [dx, dy] of [[-11,-32],[-5,-27],[0,-35],[5,-27],[11,-32],[9,-21]]) ctx.lineTo(x+dx, y+dy);
+      ctx.fill();
+    }
+    const stunned = G.t < e.stunnedUntil;
+    const walk = stunned ? 0 : Math.sin(G.t * gait + e.id);
+    if (stunned) {
+      ctx.fillStyle = "#d9baff";
+      for (let i = 0; i < 3; i++) {
+        const a = G.t * 5 + i * TAU / 3;
+        oval(x + 8 * Math.cos(a), y - e.r - 13 + 3 * Math.sin(a), 2, 1.6);
+      }
+    }
     ctx.fillStyle = "rgba(0,0,0,0.4)";
     ctx.beginPath();
     ctx.ellipse(x, y + e.r * 0.85, e.r * 0.95, e.r * 0.32, 0, 0, TAU);
@@ -1561,6 +1897,9 @@ function drawEnemies() {
     ctx.scale((e.r / 10) * (Math.cos(look) < 0 ? -1 : 1), e.r / 10);
     (ENEMY_DRAW[e.kind] || drawCrawlerFig)(walk, e.hitFlash > 0);
     ctx.restore();
+    if (e.poison) drawPoison(ctx,e,x,y);
+    if (G.t < e.frozenUntil) drawIce(ctx,x,y,e.r+4);
+    else if (e.chillExpiry) drawStacks(ctx,e,x,y,G.t);
     if (e.hp < e.maxHp) {
       ctx.fillStyle = "#1a1010";
       ctx.fillRect(x - e.r, y - e.r - 8, e.r * 2, 3);
@@ -1695,8 +2034,31 @@ function drawWizard(walk) {
 function drawPlayer() {
   const p = G.player;
   const flicker = p.iframes > 0 && Math.sin(G.t * 42) > 0;
+  if (G.decoy) {
+    ctx.shadowColor = "#b9a5ff";
+    ctx.shadowBlur = 12;
+    ctx.globalAlpha = 0.74;
+  }
   if (flicker) ctx.globalAlpha = 0.4;
   const [x, y] = worldToScreen(p.x, p.y);
+  if (G.t < p.guardUntil) {
+    ctx.save();
+    const fx = G.bashFx;
+    const elapsed = G.t - fx.born;
+    if (elapsed < 0.38) {
+      ctx.strokeStyle = "rgba(255,207,112," + (1-elapsed/0.38) + ")";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(...worldToScreen(fx.x,fx.y), bashRadius*Math.sqrt(elapsed/0.38), 0, TAU);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = G.t < p.immuneUntil ? "#fff" : "#ffcd70";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x,y,23,-Math.PI/2,TAU*(p.guardUntil-G.t)/3-Math.PI/2);
+    ctx.stroke();
+    ctx.restore();
+  }
   const bob = Math.sin(G.t * (p.moving ? 14 : 6)) * 1.4;
   ctx.fillStyle = "rgba(0,0,0,0.45)";
   ctx.beginPath();
@@ -1710,27 +2072,15 @@ function drawPlayer() {
   else drawWizard(p.moving ? Math.sin(G.t * 11) : 0);
   ctx.restore();
   ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
 
-  if (p.weapon === "orbit") {
-    const count = p.projectiles;
-    const inner = Math.max(4, p.r * 0.35);
-    const radius = 42 * p.area;
-    for (let i = 0; i < count; i++) {
-      const a = p.orbitAngle + (TAU * i) / count;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(a);
-      ctx.fillStyle = p.accent;
-      ctx.fillRect(inner, -2.5, radius - inner, 5);
-      ctx.fillStyle = "#e8e0d0";
-      ctx.fillRect(radius - 9, -3.5, 11, 7);
-      ctx.restore();
-    }
-  }
+  if (p.classId === "warrior") drawSteel(ctx,p,G.t,worldToScreen);
+
 }
 
 function drawBullets() {
   for (const b of G.bullets) {
+    if (b.delay > 0) continue;
     const [x, y] = worldToScreen(b.x, b.y);
     if (b.kind === "spark") {
       const a = Math.atan2(b.vy, b.vx);
@@ -1741,6 +2091,12 @@ function drawBullets() {
       ctx.fillRect(-5, -1.2, 10, 2.4);
       ctx.restore();
     } else if (b.kind === "missile") {
+      ctx.strokeStyle = "#abbbff92";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - b.vx * 0.055, y - b.vy * 0.055);
+      ctx.lineTo(x,y);
+      ctx.stroke();
       ctx.fillStyle = "#9b74c4";
       ctx.beginPath();
       ctx.arc(x, y, 5, 0, TAU);
@@ -1754,9 +2110,9 @@ function drawBullets() {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a);
-      ctx.fillStyle = "#d8c4a4";
+      ctx.fillStyle = b.shadow ? "#c6afff" : b.critical ? "#ff633d" : "#d8c4a4";
       ctx.fillRect(-8, -1.5, 14, 3);
-      ctx.fillStyle = "#8a8a8a";
+      ctx.fillStyle = G.player.poisonKnives ? "#bafa60" : "#8a8a8a";
       ctx.fillRect(4, -1.5, 4, 3);
       ctx.restore();
     }
@@ -1777,7 +2133,19 @@ function drawFx() {
   ctx.textAlign = "center";
   for (const f of G.floaters) {
     const [x, y] = worldToScreen(f.x, f.y);
-    ctx.globalAlpha = Math.max(0, f.life / 0.7);
+    ctx.globalAlpha = Math.min(1, f.life / 0.7);
+    if (f.label) {
+      ctx.save();
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.strokeStyle = "#110b09";
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.strokeText(f.text, x, y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, x, y);
+      ctx.restore();
+      continue;
+    }
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, x, y);
   }
@@ -1794,10 +2162,11 @@ function drawLight() {
   if (paid) warm.addColorStop(1, "rgba(255,170,70,0)");
   ctx.fillStyle = warm;
   ctx.fillRect(0, 0, W, H);
-  const g = ctx.createRadialGradient(x, y, 36, x, y, p.light);
+  const dusk = G.keeper ? Math.min(1, (G.t - G.keeper.born) / 10) : 0;
+  const g = ctx.createRadialGradient(x, y, 36, x, y, p.light * (1 - dusk) + 125 * dusk);
   g.addColorStop(0, "rgba(0,0,0,0)");
   g.addColorStop(0.62, "rgba(0,0,0,0.12)");
-  g.addColorStop(1, "rgba(0,0,0,0.62)");
+  g.addColorStop(1, `rgba(0,0,0,${0.62 + 0.32 * dusk})`);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
   if (paid) {
@@ -1813,33 +2182,6 @@ function drawLight() {
   }
 }
 
-function drawMinimap() {
-  const map = G.map;
-  const compact = W < 700 || H < 500;
-  const size = compact ? 88 : 148;
-  const pad = 10;
-  const ox = W - size - pad;
-  const oy = compact ? (W < 600 ? 86 : H - size - 16) : H - size - 48;
-  ctx.fillStyle = "rgba(10,8,6,0.72)";
-  ctx.fillRect(ox - 6, oy - 6, size + 12, size + 12);
-  const sx = size / map.width;
-  const sy = size / map.height;
-  for (let ty = 0; ty < map.height; ty++) {
-    for (let tx = 0; tx < map.width; tx++) {
-      const t = map.get(tx, ty);
-      if (t === TILE_WALL) continue;
-      ctx.fillStyle = t === TILE_STAIRS ? "#c9a35a" : "#3a3228";
-      ctx.fillRect(ox + tx * sx, oy + ty * sy, sx + 0.4, sy + 0.4);
-    }
-  }
-  const px = ox + (G.player.x / TILE) * sx;
-  const py = oy + (G.player.y / TILE) * sy;
-  ctx.fillStyle = "#e8dcc8";
-  ctx.beginPath();
-  ctx.arc(px, py, 2.4, 0, TAU);
-  ctx.fill();
-}
-
 function render() {
   try {
     ctx.fillStyle = "#080706";
@@ -1850,25 +2192,31 @@ function render() {
     ctx.save();
     ctx.translate(shx, shy);
     drawTiles();
-    drawPickups();
-    drawGems();
+    drawRelics(ctx, G);
+    drawLoot(ctx, G);
+    if (G.fields.length) drawFrost(ctx,G);
     drawEnemies();
     drawPlayer();
     drawBullets();
     drawFx();
     ctx.restore();
     drawLight();
-    drawMinimap();
+    if (G.keeper) drawKeeper(ctx, G);
+    if (G.t < G.keeper?.frozenUntil) drawIce(ctx,G.keeper.x-G.camX,G.keeper.y-G.camY,34);
+    drawRadar(ctx, G);
   } catch (err) {
     log(String(err && err.message ? err.message : err));
   }
 }
 
 function clampCamera() {
-  const maxX = G.map.width * TILE - W;
-  const maxY = G.map.height * TILE - H;
-  G.camX = Math.max(0, Math.min(maxX, G.camX));
-  G.camY = Math.max(0, Math.min(maxY, G.camY));
+  // Keep the Rogue clear of edge controls, even in the corner rooms.
+  const margin = Math.min(155, W / 2, H / 2);
+  function clamp(v, extra) {
+    return extra < -2 * margin ? extra / 2 : Math.max(-margin, Math.min(extra + margin, v));
+  }
+  G.camX = clamp(G.camX, G.map.width * TILE - W);
+  G.camY = clamp(G.camY, G.map.height * TILE - H);
 }
 
 function snapCamera() {
@@ -1890,13 +2238,20 @@ function update(dt) {
     if (G.map) render();
     return;
   }
-  if (!playerIntact()) voidRun(true);
   auth(() => {
     G.t += dt;
     if (!G.flow || G.t - G.flowAt > 0.14) refreshFlow();
     updatePlayer(dt);
+    updateHeist(dt);
+    if (G.mode === "play" && G.keeper) updateKeeper(dt);
+    if (G.mode !== "play") return;
+    if (G.player.poisonKnives) {
+      for (const e of G.enemies) tickPoison(G,e,poisonDamage);
+      pruneDead(G.enemies);
+    }
     fireWeapons(dt);
     updateEnemies(dt);
+    if (G.mode !== "play") return;
     updateBullets(dt);
     pruneDead(G.enemies);
     updateGems(dt);
@@ -1904,18 +2259,6 @@ function update(dt) {
     updateFx(dt);
     updateCamera();
     updateHud();
-    if (Math.floor(G.t) === 45 && !G.whisper45) {
-      G.whisper45 = true;
-      log("It follows sound.");
-    }
-    if (Math.floor(G.t) === Math.floor(70 * D().eliteDelay) && !G.whisperMite) {
-      G.whisperMite = true;
-      log("Something smaller. Closer.");
-    }
-    if (Math.floor(G.t) === Math.floor(150 * D().eliteDelay) && !G.whisperHusk) {
-      G.whisperHusk = true;
-      log("It does not notice the knives.");
-    }
   });
   render();
 }
@@ -1930,6 +2273,9 @@ function loop(now) {
 }
 
 function onKey(e, down) {
+  if (!down) keys.delete(e.code);
+  if (e.target?.dataset?.hero && ["Enter","Space"].includes(e.code)) return;
+  if (journal.open || e.target?.hasAttribute?.("data-journal") && ["Enter","Space"].includes(e.code)) return;
   if (e.target && e.target.closest && e.target.closest("input, textarea")) {
     if (down && e.code === "Escape") e.target.blur();
     return;
@@ -1938,7 +2284,6 @@ function onKey(e, down) {
     e.preventDefault();
   }
   if (down) keys.add(e.code);
-  else keys.delete(e.code);
   if (!down) return;
   audio.unlock();
 
@@ -1947,36 +2292,13 @@ function onKey(e, down) {
     log(muted ? "The dark goes quiet." : "The dark hums again.");
   }
 
+  if (e.repeat) return;
   if (G.mode === "title" && (e.code === "Enter" || e.code === "Space")) {
-    setMode("select");
+    startRun(titleSeed);
     return;
   }
-  if (G.mode === "title" && e.code === "KeyB") {
-    board.openFrom("title");
-    setMode("board");
-    return;
-  }
-  if (G.mode === "board") {
-    if (e.code === "Escape") setMode(board.cameFrom());
-    if (e.code === "Digit1") board.pickTab("lantern");
-    if (e.code === "Digit2") board.pickTab("candle");
-    if (e.code === "Digit3") board.pickTab("black");
-    return;
-  }
-  if (G.mode === "select") {
-    if (e.code === "Digit1") pickClass("rogue");
-    if (e.code === "Digit2") pickClass("warrior");
-    if (e.code === "Digit3") pickClass("wizard");
-    if (e.code === "Escape") setMode("title");
-    return;
-  }
-  if (G.mode === "difficulty") {
-    if (e.code === "Digit1") startRun(G.classId, "lantern");
-    if (e.code === "Digit2") startRun(G.classId, "candle");
-    if (e.code === "Digit3") startRun(G.classId, "black");
-    if (e.code === "Escape") setMode("select");
-    return;
-  }
+  if (e.code === "KeyE") startSteal();
+  if (G.mode === "play" && e.code === "Space") activateSkill();
   if (G.mode === "levelup") {
     const i = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
     if (i != null && G.choices[i]) applyUpgrade(G.choices[i].id);
@@ -1987,7 +2309,7 @@ function onKey(e, down) {
     return;
   }
   if (G.mode === "dead") {
-    if (e.code === "Enter") startRun(G.classId, G.difficulty);
+    if (e.code === "Enter") startRun();
     if (e.code === "Escape") setMode("title");
     return;
   }
@@ -2049,42 +2371,17 @@ window.addEventListener("pointerup", onPointerUp);
 window.addEventListener("pointercancel", onPointerUp);
 window.addEventListener("contextmenu", (e) => e.preventDefault());
 
-const board = bindBoard({
-  getDifficulty: () => G.difficulty || store.get(DIFF_KEY) || "candle",
-  className: (id) => (CLASSES[id] ? CLASSES[id].name : id),
-});
-
+const requestedSeed = Number(new URLSearchParams(location.search).get("seed"));
+const titleSeed = Number.isInteger(requestedSeed) && requestedSeed > 0 && requestedSeed <= 999999 ? requestedSeed : undefined;
+if (titleSeed) document.getElementById("btn-descend").textContent = "Enter dungeon " + titleSeed;
+document.querySelectorAll("[data-hero]").forEach(btn => btn.addEventListener("click", () => selectHero(btn.dataset.hero)));
+selectHero(G.classId);
 document.getElementById("btn-descend").addEventListener("click", () => {
   audio.unlock();
-  setMode("select");
+  startRun(titleSeed);
 });
-document.getElementById("btn-board").addEventListener("click", () => {
-  audio.unlock();
-  board.openFrom("title");
-  setMode("board");
-});
-document.getElementById("btn-board-close").addEventListener("click", () => setMode(board.cameFrom()));
-document.getElementById("btn-dead-board").addEventListener("click", () => {
-  board.openFrom("dead");
-  setMode("board");
-});
-function pickClass(classId) {
-  G.classId = classId;
-  setMode("difficulty");
-}
-
-document.querySelectorAll(".card").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    audio.unlock();
-    pickClass(btn.dataset.class);
-  });
-});
-document.querySelectorAll(".diff-card").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    audio.unlock();
-    startRun(G.classId, btn.dataset.diff);
-  });
-});
+ui.step.addEventListener("click", activateSkill);
+ui.steal.addEventListener("click", startSteal);
 ui.choices.addEventListener("click", (e) => {
   const btn = e.target.closest(".choice");
   if (!btn) return;
@@ -2093,7 +2390,8 @@ ui.choices.addEventListener("click", (e) => {
 });
 document.getElementById("btn-resume").addEventListener("click", () => setMode("play"));
 document.getElementById("btn-title").addEventListener("click", () => setMode("title"));
-document.getElementById("btn-retry").addEventListener("click", () => startRun(G.classId, G.difficulty));
+document.getElementById("btn-same").addEventListener("click", () => startRun(G.map.seed));
+document.getElementById("btn-retry").addEventListener("click", () => startRun());
 document.getElementById("btn-dead-title").addEventListener("click", () => setMode("title"));
 ui.pauseBtn.addEventListener("click", () => {
   audio.unlock();
@@ -2114,6 +2412,7 @@ if (window.__CRAWLER_STORE) {
 
 function onHiddenChange(hidden) {
   if (hidden) {
+    keys.clear();
     if (G.mode === "play") setMode("pause");
     audio.suspend();
   } else if (G.mode !== "pause") {
@@ -2123,6 +2422,7 @@ function onHiddenChange(hidden) {
 document.addEventListener("visibilitychange", () => onHiddenChange(document.hidden));
 
 function handleBack() {
+  if (journal.open) { journal.close(); return true; }
   if (G.mode === "levelup") return true;
   if (G.mode === "play") {
     setMode("pause");
@@ -2132,15 +2432,7 @@ function handleBack() {
     setMode("title");
     return true;
   }
-  if (G.mode === "board") {
-    setMode(board.cameFrom());
-    return true;
-  }
-  if (G.mode === "difficulty") {
-    setMode("select");
-    return true;
-  }
-  if (G.mode === "select" || G.mode === "dead") {
+  if (G.mode === "dead") {
     setMode("title");
     return true;
   }
@@ -2172,14 +2464,4 @@ window.addEventListener("popstate", () => {
 });
 armBack();
 resize();
-const boot = location.hash.slice(1);
-if (boot === "select") setMode("select");
-if (boot === "difficulty") setMode("difficulty");
-if (boot.startsWith("play")) {
-  const parts = boot.split("/");
-  const id = parts[1] || "rogue";
-  const diff = parts[2] || store.get(DIFF_KEY) || "candle";
-  G.difficulty = DIFFICULTIES[diff] ? diff : "candle";
-  startRun(CLASSES[id] ? id : "rogue", G.difficulty);
-}
 requestAnimationFrame(loop);

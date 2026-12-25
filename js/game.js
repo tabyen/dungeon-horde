@@ -102,11 +102,12 @@ const holdTrial = branches && !location.pathname?.endsWith("/treasure17.html");
 const wings = holdTrial && !location.pathname?.endsWith("/hold18.html");
 const chargeTrial = wings && !location.pathname?.endsWith("/halls19.html");
 const aimTrial = chargeTrial && !location.pathname?.endsWith("/charge20.html");
-const prototype = aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const twinTrial = aimTrial && !location.pathname?.endsWith("/aim21.html");
+const prototype = twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -143,7 +144,7 @@ const CLASSES = {
     weapon: "missile",
     cooldown: 0.7,
     damage: stackTrial ? 12.8 : 16,
-    projectiles: 1,
+    projectiles: twinTrial ? 2 : 1,
   },
 };
 
@@ -220,7 +221,7 @@ const ui = {
 
 const G = {
   mode: "title",
-  classId: chargeTrial ? "warrior" : poisonTrial ? "rogue" : stackTrial ? "wizard" : "warrior",
+  classId: twinTrial ? "wizard" : chargeTrial ? "warrior" : poisonTrial ? "rogue" : stackTrial ? "wizard" : "warrior",
   fields: [],
   bashFx: null,
   charging: null,
@@ -444,7 +445,7 @@ function selectHero(id) {
   document.getElementById("wizard-art").classList.toggle("hidden", !wizard);
   document.getElementById("rogue-art").classList.toggle("hidden", id !== "rogue");
   document.getElementById("warrior-art").classList.toggle("hidden", id !== "warrior");
-  document.getElementById("weapon-copy").textContent = id === "warrior" ? trial.copy : wizard ? (stackTrial ? "Motes slow foes. Freeze most foes in 3 hits, Brutes in 4 and Husks in 5." : "Motes seek enemies.") :
+  document.getElementById("weapon-copy").textContent = id === "warrior" ? trial.copy : wizard ? (twinTrial ? "Fire two motes. The second deals 60% damage. Both apply full Chill." : stackTrial ? "Motes slow foes. Freeze most foes in 3 hits, Brutes in 4 and Husks in 5." : "Motes seek enemies.") :
     weakening ? "Knives poison for 3s. Each green drop cuts enemy damage by 10%, up to 30%." :
     poisonTrial ? "Knives poison foes for 3s. Green drops show up to three stacks." : "Knives fire automatically.";
   document.getElementById("touch-skill").textContent = skillName();
@@ -553,7 +554,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();

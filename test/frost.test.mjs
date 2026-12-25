@@ -193,3 +193,34 @@ test("King and guardian slow but never passively freeze, Nova ignores resistance
   for(const e of [king,guardian,thawed,g.keeper]) assert.equal(e.frozenUntil,4);
   assert.equal(g.player.frostStats.motes,0);
 });
+
+test("two bonus hits complete one stack and half stacks expire independently",()=>{
+  const g=stackSetup(), e=g.enemies[0];
+  g.t=0;
+  const bonus=()=>moteChill(g,e,()=>true,0.5);
+  bonus();
+  assert.equal(stackCount(e,g.t),0.5);
+  assert.equal(chill(g,e),0.925);
+  g.t=1;
+  bonus();
+  assert.equal(stackCount(e,g.t),1);
+  g.t=3;
+  assert.equal(stackCount(e,g.t),0.5);
+  moteChill(g,e,()=>true);
+  moteChill(g,e,()=>true);
+  assert.equal(stackCount(e,g.t),2.5);
+  bonus();
+  assert.ok(e.frozenUntil>g.t);
+  assert.equal(stackCount(e,g.t),0);
+});
+
+test("Cold Snap still needs four half hits and Chain Frost spreads full stacks",()=>{
+  const g=stackSetup(), [a,b]=g.enemies;
+  g.player.coldSnap=g.player.chainFrost=1;
+  b.x=a.x+10;
+  for(let i=0;i<3;i++) moteChill(g,a,()=>true,0.5);
+  assert.equal(stackCount(a,g.t),1.5);
+  moteChill(g,a,()=>true,0.5);
+  assert.ok(a.frozenUntil>g.t);
+  assert.equal(stackCount(b,g.t),1);
+});

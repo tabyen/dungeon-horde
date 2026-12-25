@@ -19,8 +19,9 @@ const stackGifts = [
   ["coldSnap", "Cold Snap", 1, () => "Require one fewer stack. Passive freezes last 40% less time."],
 ];
 
+// Each entry expires independently and represents half a Chill stack.
 export function stackCount(e, now) {
-  return e.chillExpiry?.filter(expiry => expiry > now).length || 0;
+  return (e.halfChillExpiry?.filter(expiry => expiry > now).length ?? 0) / 2;
 }
 
 const thawWindow = 2;
@@ -30,17 +31,17 @@ function canChill(e, now) {
 }
 
 // A freeze consumes all stacks. Already-frozen foes cannot feed a loop.
-function stack(g, e, chained) {
+function stack(g, e, chained, amount = 1) {
   if (!canChill(e,g.t)) return false;
-  e.chillExpiry = (e.chillExpiry || []).filter(expiry => expiry > g.t);
-  e.chillExpiry.push(g.t+3);
+  e.halfChillExpiry = (e.halfChillExpiry || []).filter(expiry => expiry > g.t);
+  for (let i = 0; i < amount * 2; i++) e.halfChillExpiry.push(g.t+3);
   e.awake = true;
   if (e.king || e.guardian) {
     // Keep the two freshest stacks for slowing, even with Cold Snap.
-    if (e.chillExpiry.length > 2) e.chillExpiry.shift();
+    while (e.halfChillExpiry.length > 4) e.halfChillExpiry.shift();
     return false;
   }
-  if (e.chillExpiry.length < (g.player.coldSnap ? 2 : 3) + (e.extraChill ?? 0)) return false;
+  if (e.halfChillExpiry.length / 2 < (g.player.coldSnap ? 2 : 3) + (e.extraChill ?? 0)) return false;
   freeze(e, g.t, passiveDuration(g.player.deepFreeze,g.player.coldSnap));
   if (chained) g.player.frostStats.chain++;
   else g.player.frostStats.motes++;
@@ -60,8 +61,8 @@ function spread(g, sources, visible) {
   }
 }
 
-export function moteChill(g, e, visible) {
-  if (stack(g,e,false)) spread(g,[e],visible);
+export function moteChill(g, e, visible, amount = 1) {
+  if (stack(g,e,false,amount)) spread(g,[e],visible);
 }
 
 export function frozenDeath(g,e,resistible = true) {
@@ -83,14 +84,14 @@ export function drawStacks(ctx,e,x,y,now) {
   const count = stackCount(e,now);
   if (!count) return;
   ctx.save();
-  ctx.translate(x-(count-1)*4, y-(e.king ? 42 : e.r+15));
+  ctx.translate(x-(Math.ceil(count)-1)*4, y-(e.king ? 42 : e.r+15));
   ctx.fillStyle="#a1f4ff";
   ctx.strokeStyle="#0d385b";
   ctx.lineWidth=1.5;
   for (let i=0;i<count;i++) {
     ctx.beginPath();
     ctx.moveTo(0,-5);
-    ctx.lineTo(3.5,0);
+    if (i + 1 <= count) ctx.lineTo(3.5,0);
     ctx.lineTo(0,5);
     ctx.lineTo(-3.5,0);
     ctx.closePath();
@@ -109,7 +110,7 @@ export function frostChoices(p) {
 }
 
 export function freeze(e, now, duration) {
-  e.chillExpiry = [];
+  e.halfChillExpiry = [];
   e.frozenUntil = Math.max(e.frozenUntil || 0, now + duration);
   e.stunnedUntil = Math.max(e.stunnedUntil || 0, e.frozenUntil);
   e.charge = null;

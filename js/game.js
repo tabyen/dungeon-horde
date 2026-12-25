@@ -105,11 +105,12 @@ const chargeTrial = wings && !location.pathname?.endsWith("/halls19.html");
 const aimTrial = chargeTrial && !location.pathname?.endsWith("/charge20.html");
 const twinTrial = aimTrial && !location.pathname?.endsWith("/aim21.html");
 const iceTrial = twinTrial && !location.pathname?.endsWith("/twin22.html");
-const prototype = iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const halfTrial = iceTrial && !location.pathname?.endsWith("/ice23.html");
+const prototype = halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -546,7 +547,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -623,7 +624,7 @@ function openLevelUp(treasure = false) {
   }
   if (wizard && stackTrial) {
     for (const [i,c] of pool.entries()) {
-      if (c.id === "multi") pool[i] = {...c,desc:`Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
+      if (c.id === "multi") pool[i] = {...c,desc:halfTrial ? `Fire ${G.player.projectiles+1} motes. The new mote deals 60% damage and adds half a Chill stack.` : `Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
       if (c.id === "pierce") pool[i] = {...c,desc:"Hit one more foe. Each successive hit deals 30% less damage and applies full Chill."};
     }
   }
@@ -1063,7 +1064,7 @@ function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
   if (e.dead) return;
   // A freezing hit can trigger Shatter, but only later hits get bonus damage.
   const frozen = G.t < e.frozenUntil;
-  if (G.player.stackFrost && weapon === "Motes") moteChill(G,e,visible);
+  if (G.player.stackFrost && weapon === "Motes") moteChill(G,e,visible,mote?.chillStacks);
   const dealt = amount * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1);
   if (!G.player.stackFrost && frozen && G.player.chainFrost && weapon === "Motes") {
     const next = G.enemies.find(other => other !== e && !other.dead && !(other.frozenUntil > G.t) &&
@@ -1107,7 +1108,7 @@ function killEnemy(e) {
   }
   if (e.king && !G.escaping) {
     track(run, G, "King’s Crown");
-    const reward = grantCrown(G.player, !holdTrial);
+    const reward = grantCrown(G.player, !holdTrial, halfTrial);
     showLoot("King’s Crown", 0, "#ffcf6e");
     log("King’s Crown · " + reward);
     audio.level();
@@ -1235,6 +1236,7 @@ function fireWeapons(dt) {
         damage: p.damage * p.dmgMul,
         pierce: p.pierce,
         kind: "missile", extra: i > 0,
+        chillStacks: halfTrial && i >= 2 ? 0.5 : 1,
         delay: Math.floor(i / targets.length) * spacing,
         hit: new Set(),
         targetId: t.id,
@@ -1965,7 +1967,7 @@ function drawEnemies() {
     ctx.restore();
     if (e.poison) drawPoison(ctx,e,x,y);
     if (G.t < e.frozenUntil) drawIce(ctx,x,y,e.r+4);
-    else if (e.chillExpiry) drawStacks(ctx,e,x,y,G.t);
+    else if (e.halfChillExpiry) drawStacks(ctx,e,x,y,G.t);
     if (e.hp < e.maxHp) {
       ctx.fillStyle = "#1a1010";
       ctx.fillRect(x - e.r, y - e.r - 8, e.r * 2, 3);

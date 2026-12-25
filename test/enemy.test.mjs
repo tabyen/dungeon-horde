@@ -39,7 +39,7 @@ test("overlapping ice, Chill and Nova use the strongest slow", () => {
   g.enemies = [e];
   frozenDeath(g,at);
   assert.equal(chill(g,e),0.9);
-  e.chillExpiry = [3,3];
+  e.halfChillExpiry = [3,3,3,3];
   assert.equal(chill(g,e),0.7);
   castNova(g,()=>true);
   assert.equal(chill(g,e),0.45);

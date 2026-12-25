@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {startCharge,advanceCharge} from "../js/charge.js";
+import {chargePreview,startCharge,advanceCharge} from "../js/charge.js";
 import {shieldChoices} from "../js/shield.js";
 
 function arena(wall=Infinity) {
@@ -39,4 +39,23 @@ test("diagonal range and charge gifts",()=>{
   const cards=shieldChoices(g.player,true);
   assert.ok(cards.every(card=>!card.desc.toLowerCase().includes("bash")));
   assert.match(cards[0].desc,/300%/);
+});
+
+test("aim does not spend guard or launch into a wall at arm's length",()=>{
+  const g=arena(20);
+  assert.equal(chargePreview(g,0,0),null);
+  assert.equal(chargePreview(g,1,0).ready,false);
+  assert.equal(chargePreview(g,-1,0).distance,192);
+  assert.equal(g.player.guardUntil,undefined);
+  assert.equal(g.player.x,0);
+});
+test("gold preview ends at the charge endpoint for open lanes and walls",()=>{
+  for(const wall of [60,120,280]) for(const [x,y] of [[1,0],[1,1],[.6,-.3]]){
+    const g=arena(wall);
+    const preview=chargePreview(g,x,y);
+    const c=startCharge(g,x,y);
+    advanceCharge(g,c,.3,()=>true,()=>{});
+    assert.equal(c.distance,preview.distance);
+    assert.equal(c.blocked,preview.blocked);
+  }
 });

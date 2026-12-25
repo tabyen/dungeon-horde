@@ -3,7 +3,7 @@ import { pursuitSpeed, steer } from "./steering.js";
 import { weakenedHit, poison, tickPoison, spreadPoison, drawPoison, poisonChoices } from "./poison.js";
 import { moteDamage, grantCrown } from "./motes.js";
 import { weapons, attackRate, sweep, throwAxe, advanceAxe, drawSteel } from "./warrior.js";
-import { startCharge, advanceCharge, drawCharge } from "./charge.js";
+import { startCharge, advanceCharge, drawCharge, chargePreview, drawAim } from "./charge.js";
 import { bash, bashRadius, guardFactor, shieldChoices } from "./shield.js";
 import { frostChoices, castNova, freeze, chill, moteChill, frozenDeath, drawStacks, drawFrost, drawIce } from "./frost.js";
 import { newRun, event as track, recordHit, offer, choose, snapshot, historyStore } from "./playtest.js";
@@ -101,11 +101,12 @@ const branches = directTrial && !location.pathname?.endsWith("/pursuit16.html");
 const holdTrial = branches && !location.pathname?.endsWith("/treasure17.html");
 const wings = holdTrial && !location.pathname?.endsWith("/hold18.html");
 const chargeTrial = wings && !location.pathname?.endsWith("/halls19.html");
-const prototype = chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const aimTrial = chargeTrial && !location.pathname?.endsWith("/charge20.html");
+const prototype = aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -223,6 +224,8 @@ const G = {
   fields: [],
   bashFx: null,
   charging: null,
+  aim: null,
+  focus: 0,
   difficulty: "candle",
   t: 0,
   floor: 1,
@@ -376,6 +379,7 @@ window.addEventListener("pagehide", () => {
 
 function setMode(mode) {
   if (mode === "title") saveRun("Abandoned");
+  if(mode!=="play") G.aim=null;
   G.mode = mode;
   if (mode !== "play") hide(ui.milestone);
   if (mode !== "play") {
@@ -444,7 +448,11 @@ function selectHero(id) {
     weakening ? "Knives poison for 3s. Each green drop cuts enemy damage by 10%, up to 30%." :
     poisonTrial ? "Knives poison foes for 3s. Green drops show up to three stacks." : "Knives fire automatically.";
   document.getElementById("touch-skill").textContent = skillName();
+  const hold=aimTrial && id==="warrior";
+  document.getElementById("keyboard-verb").textContent=hold?"Hold":"Press";
+  document.getElementById("touch-verb").textContent=hold?"Hold":"Tap";
   document.getElementById("skill-copy").textContent = id === "warrior" ?
+    aimTrial ? "to aim with movement. Release to charge. Center your aim to cancel." :
     chargeTrial ? "while moving to charge six tiles. Hit and stun foes for 2s. Walls stop you." :
     "to bash nearby foes. Stun for 2s and take half damage for 3s." : wizard ?
     stackTrial ? "to cast Frost Nova. Only Nova freezes bosses and guardians. It bypasses the 2s thaw protection." : "to cast Frost Nova. Freeze nearby foes for 3s and slow the outer ring for 5s." :
@@ -455,7 +463,8 @@ function selectHero(id) {
 function startRun(seed, classId = G.classId) {
   selectHero(classId);
   G.fields = [];
-  G.bashFx = G.charging = null;
+  G.bashFx = G.charging = G.aim = null;
+  G.focus=focusSeconds;
   ui.step.classList.toggle("ice", classId === "wizard");
   document.getElementById("end-class").textContent = "The " + CLASSES[classId].name;
   const alternate = trialId === "axes" ? "sword" : "axes";
@@ -544,7 +553,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -560,7 +569,9 @@ function buildFloor(seed) {
   G.map.trail = new Set();
   G.map.home = buildFlowField(G.map, G.map.spawn.x, G.map.spawn.y);
   document.getElementById("layout").textContent = "Dungeon " + G.map.seed;
-  if (wings) document.querySelector("#pause .tagline").textContent =
+  if (aimTrial && G.classId==="warrior") document.querySelector("#pause .tagline").textContent =
+    "Hold Space or the charge button. Aim with movement, then release to charge. Let go of movement first to cancel. The gold ring gives 1.5 seconds of slow motion per charge.";
+  else if (wings) document.querySelector("#pause .tagline").textContent =
     "An elite guards the crossing. You can slip past or slay the leader for the chest. Four crystals unlock the Heart. Stop on it and press E or tap Steal Heart. Follow your gold trail home.";
   else if (branches) document.querySelector("#pause .tagline").textContent =
     "Four optional chests favor class gifts. Defeat gold-marked leaders to unlock three of them. Every two crystals strengthen unexplored rooms. Four unlock the Heart. Follow your gold trail home.";
@@ -794,14 +805,43 @@ function activateSkill() {
   log(`Frost Nova · ${hits.frozen} frozen · ${hits.slowed} slowed`);
 }
 
-function shieldCharge() {
+const focusSeconds=1.5;
+function usesAim() {
+  return aimTrial && G.classId==="warrior";
+}
+
+function beginAim(owner) {
+  if(G.mode!=="play" || G.aim || G.charging) return;
+  if(G.cooldown>0) return log("Shield Charge ready in "+Math.ceil(G.cooldown)+"s");
+  G.aim={owner,elapsed:0};
+}
+
+function currentAim() {
+  const {ax,ay}=movementInput();
+  return chargePreview(G,ax,ay);
+}
+
+function releaseAim(owner) {
+  if(G.aim?.owner!==owner) return;
+  const aim=currentAim(), held=G.aim.elapsed;
+  G.aim=null;
+  if(!aim?.ready) {
+    log(aim ? "Wall too close · Charge ready" : "Charge canceled · Hold and aim");
+    track(run,G,"Charge canceled",{held,blocked:!!aim});
+    return;
+  }
+  auth(()=>shieldCharge(held));
+}
+
+function shieldCharge(held=0) {
   if (G.charging) return;
   const {ax,ay}=movementInput();
   const c=startCharge(G,ax,ay);
   if (!c) return log(Math.hypot(ax,ay)<=0.01 ? "Move to aim your charge" : "Charge blocked by wall");
   G.charging=G.bashFx=c;
   G.cooldown=G.escaping ? 7 : 20;
-  track(run,G,"Shield Charge",{axesInFlight:G.player.axes.length});
+  G.focus=focusSeconds;
+  track(run,G,"Shield Charge",{axesInFlight:G.player.axes.length,...(aimTrial?{held:Math.round(held*100)/100}:{})});
   c.event=run.events.at(-1);
   audio.bash();
 }
@@ -915,7 +955,7 @@ function claim(point) {
 
 function startSteal() {
   if (!wings || G.mode !== "play" || G.escaping || G.target !== G.map.heart ||
-      G.count < REQUIRED || G.player.moving || G.stealing) return;
+      G.count < REQUIRED || G.player.moving || G.aim || G.stealing) return;
   G.stealing = true;
   track(run,G,"Heart channel started");
 }
@@ -997,13 +1037,13 @@ function updateHeist(dt) {
     const near = c => dist2(p, c) < 34 ** 2 && visible(p, c);
     const target = G.count >= REQUIRED && near(heart) ? heart :
       relics.find(c => c.seen && !c.taken && near(c));
-    if (target !== G.target || p.moving) {
+    if (target !== G.target || p.moving || G.aim) {
       if (G.stealing) track(run,G,"Heart channel canceled");
       G.stealing = false;
       G.channel = 0;
     }
     G.target = target;
-    if (target && !target.locked && !p.moving && (!wings || target !== heart || G.stealing)) {
+    if (target && !target.locked && !p.moving && !G.aim && (!wings || target !== heart || G.stealing)) {
       if (target.ambush) {
         for (const at of target.ambush) spawnEnemy("runner", {...at,homeRoom:room});
         target.ambush = null;
@@ -1288,6 +1328,10 @@ function updatePlayer(dt) {
   const p = G.player;
   if (p.iframes > 0) p.iframes -= dt;
   if (G.charging) return moveCharge(dt);
+  if (G.aim) {
+    p.moving=false;
+    return;
+  }
   const {ax,ay,usingKeys}=movementInput();
   const mag = Math.hypot(ax, ay);
   p.moving = mag > 0.01;
@@ -1648,10 +1692,12 @@ function updateHud() {
   ui.floor.textContent = `◆ ${G.count} / ${G.map.crystals.length}`;
   const canDismiss = weakening && !!G.decoy;
   ui.step.classList.toggle("cooling", !canDismiss && G.cooldown > 0);
-  ui.step.textContent = canDismiss ? (isCoarse() ? "Dismiss decoy" : "Dismiss · Space") :
+  ui.step.textContent = G.aim ? (currentAim()?.ready ? "Release to charge" : "Release to cancel") :
+    usesAim() && G.cooldown<=0 ? (isCoarse() ? "Hold to aim" : "Hold Space to aim") :
+    canDismiss ? (isCoarse() ? "Dismiss decoy" : "Dismiss · Space") :
     skillName() + (G.cooldown > 0 ? ` · ${Math.ceil(G.cooldown)}s` : isCoarse() ? "" : " · Space");
   const atHeart = wings && !G.escaping && G.target===G.map.heart;
-  ui.steal.classList.toggle("hidden", !atHeart || p.moving || G.stealing);
+  ui.steal.classList.toggle("hidden", !atHeart || p.moving || G.aim || G.stealing);
   ui.objective.textContent = G.escaping ? "Escape to the gold entrance" :
     atHeart ? (G.stealing ? "Stealing… Move to cancel" : p.moving ? "Stop to steal the Heart" :
       isCoarse() ? "Tap Steal Heart to begin" : "Press E to steal the Heart") :
@@ -1660,6 +1706,11 @@ function updateHud() {
     G.target ? (G.channel ? "Channeling…" : "Stop here to channel") :
     G.count === G.map.crystals.length ? "Steal the Heart for a Full Clear" :
     G.count >= REQUIRED ? "Heart unlocked · Steal it or explore" : `Find ${REQUIRED-G.count} more crystal${G.count === REQUIRED-1 ? "" : "s"}`;
+  if(G.aim) {
+    const aim=currentAim();
+    ui.objective.textContent=!aim ? (isCoarse()?"Drag the stick to aim":"Aim with WASD or arrows") :
+      aim.ready ? "Release to charge · Center to cancel" : "Wall too close · Turn to aim";
+  }
   const n = G.waves.length;
   ui.waves.textContent = G.escaping ? (G.t < G.keeper.rises ? "The Keeper rises…" :
     G.t < G.keeper.frozenUntil ? "Keeper frozen" :
@@ -2245,6 +2296,7 @@ function render() {
     drawLight();
     if (G.keeper) drawKeeper(ctx, G);
     if (G.t < G.keeper?.frozenUntil) drawIce(ctx,G.keeper.x-G.camX,G.keeper.y-G.camY,34);
+    if(G.aim) drawAim(ctx,G.player,worldToScreen,currentAim(),G.focus/focusSeconds);
     drawRadar(ctx, G);
   } catch (err) {
     log(String(err && err.message ? err.message : err));
@@ -2281,6 +2333,13 @@ function update(dt) {
     return;
   }
   auth(() => {
+    if(G.aim) {
+      // Canceled holds share the same slow-time budget until a charge fires.
+      G.aim.elapsed+=dt;
+      const slow=Math.min(dt,G.focus);
+      G.focus-=slow;
+      dt-=slow*0.75;
+    }
     G.t += dt;
     if (!G.flow || G.t - G.flowAt > 0.14) refreshFlow();
     updatePlayer(dt);
@@ -2315,7 +2374,10 @@ function loop(now) {
 }
 
 function onKey(e, down) {
-  if (!down) keys.delete(e.code);
+  if (!down) {
+    keys.delete(e.code);
+    if(e.code==="Space") releaseAim("keyboard");
+  }
   if (e.target?.dataset?.hero && ["Enter","Space"].includes(e.code)) return;
   if (journal.open || e.target?.hasAttribute?.("data-journal") && ["Enter","Space"].includes(e.code)) return;
   if (e.target && e.target.closest && e.target.closest("input, textarea")) {
@@ -2340,7 +2402,10 @@ function onKey(e, down) {
     return;
   }
   if (e.code === "KeyE") startSteal();
-  if (G.mode === "play" && e.code === "Space") activateSkill();
+  if (G.mode === "play" && e.code === "Space") {
+    if(usesAim()) beginAim("keyboard");
+    else activateSkill();
+  }
   if (G.mode === "levelup") {
     const i = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
     if (i != null && G.choices[i]) applyUpgrade(G.choices[i].id);
@@ -2422,7 +2487,25 @@ document.getElementById("btn-descend").addEventListener("click", () => {
   audio.unlock();
   startRun(titleSeed);
 });
-ui.step.addEventListener("click", activateSkill);
+ui.step.addEventListener("click",()=>{ if(!usesAim()) activateSkill(); });
+ui.step.addEventListener("pointerdown",e=>{
+  if(!usesAim() || e.button!==0) return;
+  e.preventDefault();
+  audio.unlock();
+  ui.step.setPointerCapture(e.pointerId);
+  beginAim(e.pointerId);
+});
+ui.step.addEventListener("pointerup",e=>releaseAim(e.pointerId));
+ui.step.addEventListener("lostpointercapture",e=>{
+  if(G.aim?.owner===e.pointerId) G.aim=null;
+});
+window.addEventListener("blur",()=>{
+  if(usesAim()) {
+    G.aim=null;
+    keys.clear();
+    endStick();
+  }
+});
 ui.steal.addEventListener("click", startSteal);
 ui.choices.addEventListener("click", (e) => {
   const btn = e.target.closest(".choice");

@@ -75,3 +75,60 @@ export function drawCharge(ctx,c,now,screen) {
   ctx.stroke();
   ctx.restore();
 }
+
+// Use the same clearance and four-pixel samples as the live charge.
+export function chargePreview(g,x,y) {
+  const length=Math.hypot(x,y);
+  if(length<=0.01) return null;
+  const dx=x/length,dy=y/length,p=g.player;
+  let distance=0;
+  for(let d=4;d<=reach;d+=4) {
+    if(g.map.circleHitsWall(p.x+dx*d,p.y+dy*d,p.r)) break;
+    distance=d;
+  }
+  return {dx,dy,distance,blocked:distance<reach,ready:distance>=TILE/2};
+}
+
+export function drawAim(ctx,p,screen,aim,focus) {
+  ctx.save();
+  ctx.translate(...screen(p.x,p.y));
+  ctx.lineWidth=3;
+  ctx.strokeStyle="#1b100ad9";
+  ctx.beginPath();
+  ctx.arc(0,0,28,0,2*Math.PI);
+  ctx.stroke();
+  ctx.strokeStyle="#ffdb82";
+  ctx.beginPath();
+  ctx.arc(0,0,28,-Math.PI/2,2*Math.PI*focus-Math.PI/2);
+  ctx.stroke();
+  if(aim) {
+    const {dx,dy,distance:d,ready,blocked}=aim;
+    ctx.rotate(Math.atan2(dy,dx));
+    ctx.lineJoin="round";
+    if(ready) {
+      ctx.fillStyle="#ffc34a38";
+      ctx.fillRect(0,-22,d,44);
+      ctx.beginPath();
+      ctx.moveTo(0,-4);
+      ctx.lineTo(d-14,-4);
+      ctx.lineTo(d-14,-12);
+      ctx.lineTo(d,0);
+      ctx.lineTo(d-14,12);
+      ctx.lineTo(d-14,4);
+      ctx.lineTo(0,4);
+      ctx.closePath();
+      ctx.strokeStyle="#382106";
+      ctx.stroke();
+      ctx.fillStyle="#ffdb79";
+      ctx.fill();
+    }
+    if(blocked) {
+      ctx.strokeStyle="#ff7960";
+      ctx.beginPath();
+      ctx.moveTo(d+5,-13);
+      ctx.lineTo(d+5,13);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}

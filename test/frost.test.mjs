@@ -1,3 +1,4 @@
+import { Enemy } from "../js/enemy.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { castNova, frostChoices, chill, freeze, moteChill, frozenDeath, stackCount } from "../js/frost.js";
@@ -147,7 +148,7 @@ test("heavy enemies need extra stacks without additional slowing",()=>{
   for (const [kind,base] of [["runner",3],["brute",4],["husk",5]]) {
     for (const coldSnap of [0,1]) {
       const g=stackSetup(), e=g.enemies[0];
-      e.kind=kind;
+      Object.assign(e, new Enemy(kind,e));
       g.player.coldSnap=coldSnap;
       for (let i=1;i<base-coldSnap;i++) moteChill(g,e,()=>true);
       assert.equal(e.frozenUntil,undefined);

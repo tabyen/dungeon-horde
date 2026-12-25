@@ -40,8 +40,7 @@ function stack(g, e, chained) {
     if (e.chillExpiry.length > 2) e.chillExpiry.shift();
     return false;
   }
-  const extra = e.kind === "husk" ? 2 : e.kind === "brute" ? 1 : 0;
-  if (e.chillExpiry.length < (g.player.coldSnap ? 2 : 3) + extra) return false;
+  if (e.chillExpiry.length < (g.player.coldSnap ? 2 : 3) + (e.extraChill ?? 0)) return false;
   freeze(e, g.t, passiveDuration(g.player.deepFreeze,g.player.coldSnap));
   if (chained) g.player.frostStats.chain++;
   else g.player.frostStats.motes++;
@@ -65,11 +64,11 @@ export function moteChill(g, e, visible) {
   if (stack(g,e,false)) spread(g,[e],visible);
 }
 
-export function frozenDeath(g,e) {
+export function frozenDeath(g,e,resistible = true) {
   const p = g.player;
   p.frostStats.kills++;
   if (!p.permafrost) return;
-  g.fields.push({x:e.x, y:e.y, born:g.t, radius:72, until:g.t+iceDuration(p.permafrost)});
+  g.fields.push({resistible, x:e.x, y:e.y, born:g.t, radius:72, until:g.t+iceDuration(p.permafrost)});
 }
 
 export function drawStacks(ctx,e,x,y,now) {
@@ -140,8 +139,14 @@ export function castNova(g, visible) {
 }
 
 export function chill(g, e) {
-  return g.t < e.slowUntil || g.fields.some(f => g.t < f.until &&
-    Math.hypot(f.x-e.x, f.y-e.y) <= f.radius) ? 0.45 : 1 - 0.15*Math.min(2,stackCount(e,g.t));
+  if (g.t < e.slowUntil) return 0.45;
+  // The strongest slow wins, even on overlapping patches.
+  let speed = 1 - 0.15*Math.min(2,stackCount(e,g.t));
+  for (const f of g.fields) {
+    if (g.t >= f.until || Math.hypot(f.x-e.x, f.y-e.y) > f.radius) continue;
+    speed = Math.min(speed, f.resistible ? (e.iceSpeed ?? 0.45) : 0.45);
+  }
+  return speed;
 }
 
 export function drawFrost(ctx,g) {

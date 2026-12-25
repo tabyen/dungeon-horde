@@ -1,5 +1,6 @@
 import {dealGifts,elitePack,reinforcements} from "./branches.js";
-import { pursuitSpeed, steer } from "./steering.js";
+import { Enemy } from "./enemy.js";
+import { steer } from "./steering.js";
 import { weakenedHit, poison, tickPoison, spreadPoison, drawPoison, poisonChoices } from "./poison.js";
 import { moteDamage, grantCrown } from "./motes.js";
 import { weapons, attackRate, sweep, throwAxe, advanceAxe, drawSteel } from "./warrior.js";
@@ -14,7 +15,7 @@ import { createAudio } from "./audio.js";
 import { native } from "./native.js";
 import { makeStronghold, markCleared, waveSpots } from "./stronghold.js";
 import { makeFloor, roomAt, REQUIRED } from "./heist-map.js";
-import { awaken, nextEnemy, pursue, ambushTile, waveStats } from "./pursuit.js";
+import { awaken, nextEnemy, pursue, ambushTile } from "./pursuit.js";
 import { drawRelics, drawRadar, drawKeeper, drawLoot } from "./heist-art.js";
 
 const TAU = Math.PI * 2;
@@ -103,11 +104,12 @@ const wings = holdTrial && !location.pathname?.endsWith("/hold18.html");
 const chargeTrial = wings && !location.pathname?.endsWith("/halls19.html");
 const aimTrial = chargeTrial && !location.pathname?.endsWith("/charge20.html");
 const twinTrial = aimTrial && !location.pathname?.endsWith("/aim21.html");
-const prototype = twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const iceTrial = twinTrial && !location.pathname?.endsWith("/twin22.html");
+const prototype = iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -148,15 +150,6 @@ const CLASSES = {
   },
 };
 
-const ENEMY_KINDS = {
-  crawler: { hp: 18, speed: 46, r: 10, xp: 1, damage: 8, color: "#4e5a32", eyes: "#c4d46a" },
-  runner: { hp: 10, speed: 98, r: 8, xp: 2, damage: 6, color: "#7a3e28", eyes: "#f0c070" },
-  brute: { hp: 58, speed: 30, r: 16, xp: 5, damage: 16, color: "#3a322c", eyes: "#e07040" },
-  watcher: { hp: 30, speed: 118, r: 12, xp: 6, damage: 14, color: "#2e2438", eyes: "#d080ff" },
-  mite: { hp: 7, speed: 138, r: 5, xp: 1, damage: 5, color: "#6a3028", eyes: "#f09060" },
-  husk: { hp: 96, speed: 26, r: 19, xp: 9, damage: 22, color: "#241e1a", eyes: "#c9a35a", resist: 0.35 },
-};
-
 const UPGRADES = [
   { id: "damage", name: "Sharper", desc: "Wounds open wider. +25% damage." },
   { id: "haste", name: "Faster Hands", desc: "The work comes quicker. +18% attack speed." },
@@ -177,7 +170,6 @@ function harden(o) {
 }
 harden(DIFFICULTIES);
 harden(CLASSES);
-harden(ENEMY_KINDS);
 harden(UPGRADES);
 
 const audio = createAudio();
@@ -554,7 +546,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -724,28 +716,9 @@ function visible(a, b) {
 }
 
 function spawnEnemy(kind, at, resident = false) {
-  const spec = ENEMY_KINDS[kind];
-  const directSpeed = directTrial ? pursuitSpeed(kind, at) : null;
-  const tier = at.rank ? waveStats(at.rank) : null;
-  const baseHP = at.king ? 380 : at.guardian ? 245 : spec.hp;
-  const hp = at.leader ? at.leaderHP : baseHP * (holdTrial && resident && !at.guardian ? 1.25 : tier?.hp ?? 1);
-  const patrol = at.patrol?.map(point => ({
-    ...point, flow: buildFlowField(G.map, Math.floor(point.x / TILE), Math.floor(point.y / TILE)),
+  G.enemies.push(new Enemy(kind, at, {
+    id: G.nextId++, map: G.map, resident, escaping: G.escaping, directTrial, holdTrial,
   }));
-  G.enemies.push({
-    ...spec, id: G.nextId++, kind, x: at.x, y: at.y,
-    origin: at.intercept ? "Interception" : at.rank ? "Wave " + at.rank : resident ? "Resident" : G.escaping ? "Pursuit" : "Spawn",
-    homeRoom: resident && G.map.large ? roomAt(G.map,at) : at.homeRoom,
-    patrol, leg: 1, alarm: !!at.alarm || (!!at.patrol && kind === "watcher"),
-    armored: at.armor !== undefined, nextCharge: 0,
-    leader: at.leader,
-    label: at.leader ? at.leader : at.intercept ? "Interceptor" : patrol ? "Patrol " + kind : at.king ? "King" : at.guardian ? "Vault guardian" : kind[0].toUpperCase() + kind.slice(1),
-    r: Math.min(14, spec.r), king: at.king, guardian: at.guardian, resist: at.armor ?? spec.resist,
-    direct: directSpeed !== null,
-    speed: directSpeed ?? (at.guardian ? 121 : kind === "watcher" ? 186 : kind === "brute" ? 78 : kind === "husk" ? 72 : spec.speed),
-    damage: at.king ? 35 : at.guardian ? 27 : spec.damage * (tier?.damage ?? 1),
-    hp, maxHp: hp, awake: !!at.leader || !resident, hitFlash: 0,
-  });
 }
 
 function reinforce(wave) {
@@ -1153,7 +1126,7 @@ function killEnemy(e) {
     G.player.poisonStats.spread += targets.length;
     for (const target of targets) spawnBurst(target.x,target.y,"#aff451",5,65);
   }
-  if (G.player.stackFrost && G.t < e.frozenUntil) frozenDeath(G,e);
+  if (G.player.stackFrost && G.t < e.frozenUntil) frozenDeath(G,e,iceTrial);
   if (G.t < e.frozenUntil && G.player.shatter) {
     spawnBurst(e.x,e.y,"#82eaff",20,175);
     for (const other of G.enemies.slice()) {

@@ -224,3 +224,45 @@ test("Cold Snap still needs four half hits and Chain Frost spreads full stacks",
   assert.ok(a.frozenUntil>g.t);
   assert.equal(stackCount(b,g.t),1);
 });
+
+test("Nova Ice counts passive frozen kills but only direct Nova freezes leave ice",()=>{
+  const g=stackSetup(), [near,outer,,hidden]=g.enemies;
+  Object.assign(g.player,{novaIceOnly:true,permafrost:2,deepFreeze:3});
+  for (const e of [near,outer,hidden]) {
+    for (let i=0;i<3;i++) moteChill(g,e,()=>true);
+  }
+  castNova(g,(_,e)=>e!==hidden);
+  g.t+=1;
+  for (const e of [near,outer,hidden]) frozenDeath(g,e);
+  assert.equal(g.player.frostStats.kills,3);
+  assert.equal(g.player.frostStats.icePatches,1);
+  const ice=g.fields.filter(f=>f.until>g.t);
+  assert.equal(ice.length,1);
+  assert.equal(ice[0].x,near.x);
+  assert.equal(ice[0].until,g.t+5);
+  assert.match(frostChoices(g.player).find(c=>c.id==="permafrost").desc,/Frost Nova.*6s/);
+});
+
+test("a new passive freeze after Nova thaws cannot produce ice",()=>{
+  const g=stackSetup(), e=g.enemies[0];
+  Object.assign(g.player,{novaIceOnly:true,permafrost:1});
+  castNova(g,()=>true);
+  g.t=e.frozenUntil+2;
+  for (let i=0;i<3;i++) moteChill(g,e,()=>true);
+  assert.ok(e.frozenUntil>g.t);
+  frozenDeath(g,e);
+  assert.equal(g.fields.filter(f=>f.until>g.t).length,0);
+});
+
+test("Chain Frost triggered by Nova does not grant Permafrost to indirect targets",()=>{
+  const g=stackSetup(), [near,outer]=g.enemies;
+  Object.assign(g.player,{novaIceOnly:true,permafrost:1,chainFrost:1});
+  near.x=g.player.x+150;
+  g.enemies=[near,outer];
+  g.keeper=null;
+  for (let i=0;i<2;i++) moteChill(g,outer,()=>true);
+  castNova(g,()=>true);
+  assert.ok(outer.frozenUntil>g.t);
+  frozenDeath(g,outer);
+  assert.equal(g.fields.filter(f=>f.until>g.t).length,0);
+});

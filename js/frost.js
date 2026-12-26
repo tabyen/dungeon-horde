@@ -14,7 +14,9 @@ const iceDuration = rank => 3 + rank;
 const stackGifts = [
   ["deepFreeze", "Deep Freeze", 3, (n,p) => `Chill freezes for ${passiveDuration(n,p.coldSnap)}s and Frost Nova for ${3+n}s.`],
   ["shatter", "Shatter", 3, n => `Frozen foes burst on death for ${n*75}% spell damage nearby.`],
-  ["permafrost", "Permafrost", 3, n => `Frozen foes leave slowing ice for ${iceDuration(n)}s on death.`],
+  ["permafrost", "Permafrost", 3, (n,p) => p.novaIceOnly
+    ? `Foes killed while frozen by Frost Nova leave slowing ice for ${iceDuration(n)}s.`
+    : `Frozen foes leave slowing ice for ${iceDuration(n)}s on death.`],
   ["chainFrost", "Chain Frost", 1, () => "Each freeze adds one Chill stack to the two nearest eligible foes within range."],
   ["coldSnap", "Cold Snap", 1, () => "Require one fewer stack. Passive freezes last 40% less time."],
 ];
@@ -69,6 +71,8 @@ export function frozenDeath(g,e,resistible = true) {
   const p = g.player;
   p.frostStats.kills++;
   if (!p.permafrost) return;
+  if (p.novaIceOnly && !(g.t < e.novaFrozenUntil)) return;
+  p.frostStats.icePatches = (p.frostStats.icePatches ?? 0) + 1;
   g.fields.push({resistible, x:e.x, y:e.y, born:g.t, radius:72, until:g.t+iceDuration(p.permafrost)});
 }
 
@@ -128,7 +132,10 @@ export function castNova(g, visible) {
     if (d > 305 || !visible(p,e)) continue;
     if (d <= field.radius) {
       if (p.stackFrost && !(g.t < e.frozenUntil)) sources.push(e);
-      freeze(e, g.t, 3 + p.deepFreeze);
+      // Nova can take over a passive freeze. Later Chill cannot renew its ice window.
+      const duration = 3 + p.deepFreeze;
+      freeze(e, g.t, duration);
+      e.novaFrozenUntil = g.t + duration;
       frozen++;
     } else {
       e.slowUntil = g.t + 5;

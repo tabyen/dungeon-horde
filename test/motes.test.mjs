@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {grantCrown, moteDamage} from "../js/motes.js";
 
 test("the first mote keeps full damage and penetration compounds independently per mote",()=>{
-  for (const [extra,expected] of [[false,[100,70,49]],[true,[60,42,29.4]]]) {
-    expected.forEach((damage,i)=>assert.ok(Math.abs(moteDamage(100,extra,i)-damage)<1e-9));
+  for (const [number,expected] of [[1,[100,70,49]],[2,[60,42,29.4]]]) {
+    expected.forEach((damage,i)=>assert.ok(Math.abs(moteDamage(100,number,i,false)-damage)<1e-9));
   }
 });
 
@@ -24,4 +24,22 @@ test("P18 Crown keeps the extra attack without adding penetration",()=>{
     assert.equal(p.projectiles,2);
     assert.equal(p.pierce,0);
   }
+});
+
+test("Build 26 tapers from the fourth mote, with no cap or change to prior builds",()=>{
+  const expected=[100,60,60,40,30,20,20,20];
+  expected.forEach((percent,i)=>{
+    assert.equal(moteDamage(100,i+1,0,true),percent);
+    assert.equal(moteDamage(100,i+1,1,true),percent*0.7);
+    assert.equal(moteDamage(100,i+1,0,false),i===0?100:60);
+  });
+  assert.equal(moteDamage(100,20,0,true),20);
+});
+
+test("the Crown reports the actual next mote's damage and keeps granting motes",()=>{
+  const p={stackFrost:true,diminishingMotes:true,projectiles:2};
+  for (const percent of [60,40,30,20,20]) {
+    assert.equal(grantCrown(p,false,true),`+1 mote at ${percent}% damage, half Chill`);
+  }
+  assert.equal(p.projectiles,7);
 });

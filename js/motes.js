@@ -1,11 +1,21 @@
+// One-based position in the volley, regardless of how many targets are in range.
+const percentages = [100, 60, 60, 40, 30];
+export function motePercent(number, diminishing) {
+  if (!diminishing) return number === 1 ? 100 : 60;
+  return percentages[number - 1] ?? 20;
+}
+
 // Count prior hits on this projectile, independent of retargeting or ricochets.
-export function moteDamage(base, extra, priorHits) {
-  return base * (extra ? 0.6 : 1) * 0.7 ** priorHits;
+export function moteDamage(base, number, priorHits, diminishing) {
+  return base * (motePercent(number, diminishing) / 100) * 0.7 ** priorHits;
 }
 
 export function grantCrown(p, allowPierce = true, halfChill = false) {
   p.projectiles++;
-  if (p.stackFrost) return halfChill ? "+1 mote at 60% damage, half Chill" : "+1 mote at 60% damage";
+  if (p.stackFrost) {
+    const percent = motePercent(p.projectiles, p.diminishingMotes);
+    return `+1 mote at ${percent}% damage` + (halfChill ? ", half Chill" : "");
+  }
   if (!allowPierce) return p.weapon === "axes8" ? "+40% base throw rate" : "+1 projectile";
   p.pierce++;
   if (p.weapon === "axes8") return "+40% base throw rate and +1 pierce";

@@ -2,7 +2,7 @@ import {dealGifts,elitePack,reinforcements} from "./branches.js";
 import { Enemy } from "./enemy.js";
 import { steer } from "./steering.js";
 import { weakenedHit, poison, tickPoison, spreadPoison, drawPoison, poisonChoices } from "./poison.js";
-import { moteDamage, grantCrown } from "./motes.js";
+import { moteDamage, motePercent, grantCrown } from "./motes.js";
 import { weapons, attackRate, sweep, throwAxe, advanceAxe, drawSteel } from "./warrior.js";
 import { startCharge, advanceCharge, drawCharge, chargePreview, drawAim } from "./charge.js";
 import { bash, bashRadius, guardFactor, shieldChoices } from "./shield.js";
@@ -107,11 +107,12 @@ const twinTrial = aimTrial && !location.pathname?.endsWith("/aim21.html");
 const iceTrial = twinTrial && !location.pathname?.endsWith("/twin22.html");
 const halfTrial = iceTrial && !location.pathname?.endsWith("/ice23.html");
 const novaTrial = halfTrial && !location.pathname?.endsWith("/half24.html");
-const prototype = novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const taperTrial = novaTrial && !location.pathname?.endsWith("/nova25.html");
+const prototype = taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -514,6 +515,7 @@ function startRun(seed, classId = G.classId) {
     volleys: 0,
     stackFrost: stackTrial && classId === "wizard", coldSnap: 0,
     novaIceOnly: novaTrial,
+    diminishingMotes: taperTrial && classId === "wizard",
     frostStats: {motes:0, chain:0, kills:0, icePatches:0},
     deepFreeze: 0, shatter: 0, permafrost: 0, chainFrost: 0,
     poisonKnives: poisonTrial && classId === "rogue",
@@ -549,7 +551,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -626,7 +628,7 @@ function openLevelUp(treasure = false) {
   }
   if (wizard && stackTrial) {
     for (const [i,c] of pool.entries()) {
-      if (c.id === "multi") pool[i] = {...c,desc:halfTrial ? `Fire ${G.player.projectiles+1} motes. The new mote deals 60% damage and adds half a Chill stack.` : `Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
+      if (c.id === "multi") pool[i] = {...c,desc:halfTrial ? `Fire ${G.player.projectiles+1} motes. The new mote deals ${motePercent(G.player.projectiles+1, G.player.diminishingMotes)}% damage and adds half a Chill stack.` : `Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
       if (c.id === "pierce") pool[i] = {...c,desc:"Hit one more foe. Each successive hit deals 30% less damage and applies full Chill."};
     }
   }
@@ -1237,7 +1239,7 @@ function fireWeapons(dt) {
         life: 1.4 * p.area,
         damage: p.damage * p.dmgMul,
         pierce: p.pierce,
-        kind: "missile", extra: i > 0,
+        kind: "missile", extra: i > 0, moteNumber: i + 1,
         chillStacks: halfTrial && i >= 2 ? 0.5 : 1,
         delay: Math.floor(i / targets.length) * spacing,
         hit: new Set(),
@@ -1548,7 +1550,7 @@ function updateBullets(dt) {
       if (e.dead || b.hit.has(e.id)) continue;
       if (Math.hypot(e.x - b.x, e.y - b.y) < e.r + b.r) {
         const mote = b.kind === "missile" && G.player.stackFrost;
-        const damage = mote ? moteDamage(b.damage, b.extra, b.hit.size) : b.damage;
+        const damage = mote ? moteDamage(b.damage, b.moteNumber, b.hit.size, G.player.diminishingMotes) : b.damage;
         const weapon = b.kind === "spark" ? "Sparks" : b.kind === "missile" ? "Motes" :
           b.shadow ? "Shadow Knives" : b.critical ? "Assassin" : "Knives";
         b.hit.add(e.id);

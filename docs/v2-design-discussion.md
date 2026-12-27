@@ -246,3 +246,23 @@ Compare the current controls with a hold-fire option, optional directional targe
 - Warrior can line up outbound and returning axe hits.
 
 Use the same seed and build for comparisons. Record moments when automatic targeting frustrated a plan, when it solved an encounter unaided, and whether aiming competed with movement or ability timing. No control change has been decided.
+
+## Build 31 decision — Broaden the V2 playtest
+
+**Recruit several independent playtesters before drawing broad conclusions about balance.** One experienced player knows the map, has favorite gifts and has learned tactics through repeated experiments. We also need to see what new players discover on their own, what they overlook and which strategies they invent.
+
+Three heroes × three paths × three masteries per path × three escapes gives 81 combinations before gift rolls and dungeon layouts. Nobody needs to play them all.
+
+### Divide the work
+
+- Run the [automated checks](prototype-31-playtest.md#automated-checks) for mechanical regressions across all 81 combinations. These are staged scenarios. Passing them says little about difficulty or enjoyment over a whole run.
+- Keep the designer’s runs open-ended. Use an occasional replay on seed 413811 to investigate a specific question or compare a change.
+- Invite a mix of newcomers and experienced players. Let each choose a hero and play the first run without coaching. Ask what they expected to happen before explaining a mechanic.
+- For a second run, offer one focused question per willing tester. Spread the questions across players based on gaps in the journals. Examples include whether a Rogue understands which decoy kills count toward Banishment, whether a Warrior finds Last Stand engaging, and whether a Wizard can tell when Rupture fires.
+
+### First external round
+
+1. Select a candidate build and verify the invite-only Cloudflare game and opt-in reporting use that same version. At Build 31 the public playtest still served Build 20. Ten individual codes were prepared privately. Keep codes out of Git and wait for an explicit invitation decision.
+2. Ask each tester what felt satisfying, boring, confusing or unfair, and which decision changed the run. Deaths, abandoned runs and switching escape plans are useful outcomes.
+3. Pair feedback with consenting players’ journals. Record the build, seed, hero, path, mastery and escape where reached. Review recurring patterns across players separately from repeated runs by one person. Treat sparse results as leads for follow-up tests.
+4. Pick the next experiment from the strongest recurring issue. Revisit automated full-run simulations if balance coverage remains a bottleneck.

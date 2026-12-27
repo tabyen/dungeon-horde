@@ -234,3 +234,15 @@ Offer these alongside ordinary gifts once the base abilities work. A player choo
 ### First playtest — Steal one guarded crystal
 
 Use the same room and guardian for all three classes, without ability gifts. Start with the Rogue. Can a player see the guardian turn toward the decoy, judge the distance back and finish channeling? Repeat with the Warrior and Wizard. Watch whether players choose different positions before activating their ability. Then add a second nearby crystal to test overlapping hordes and the proposed recharge on pickup.
+
+## Revisit after Build 29 playtesting — Who aims?
+
+V1 let players focus on movement and make occasional gift choices. V2 adds deliberate encounters, activated abilities, paths, masteries and escape decisions. We should decide how much of the challenge should come from aiming attacks and how much should come from choosing where and when to fight. Keep automatic firing for the Build 29 tests.
+
+Compare the current controls with a hold-fire option, optional directional targeting, and manual aiming and firing. The first experiment worth trying is optional directional targeting. Keep the existing attack cadence and automatic targeting whenever the player gives no aiming input. Try mouse direction on desktop and a second stick on touch. Check whether one-handed play still feels viable.
+
+- Rogue can direct a knife fan at a doorway or a priority threat.
+- Wizard can favor a direction while motes retain homing.
+- Warrior can line up outbound and returning axe hits.
+
+Use the same seed and build for comparisons. Record moments when automatic targeting frustrated a plan, when it solved an encounter unaided, and whether aiming competed with movement or ability timing. No control change has been decided.

@@ -1,3 +1,4 @@
+import { buildSummary, newBuild, milestone, cappedPool, levelPool, takeRank, escapes, castPath, advancePath, stunAround, inField, holdHeart, escapeGoal, drawPath } from "./paths.js";
 import {dealGifts,elitePack,reinforcements} from "./branches.js";
 import { Enemy } from "./enemy.js";
 import { steer } from "./steering.js";
@@ -110,11 +111,12 @@ const novaTrial = halfTrial && !location.pathname?.endsWith("/half24.html");
 const taperTrial = novaTrial && !location.pathname?.endsWith("/nova25.html");
 const pairTrial = taperTrial && !location.pathname?.endsWith("/taper26.html");
 const capTrial = pairTrial && !location.pathname?.endsWith("/pair27.html");
-const prototype = capTrial ? 28 : pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const pathTrial = capTrial && !location.pathname?.endsWith("/cap28.html");
+const prototype = pathTrial ? 29 : capTrial ? 28 : pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = capTrial ? "Five Motes" : pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = pathTrial ? "Paths of the Heart" : capTrial ? "Five Motes" : pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -402,6 +404,9 @@ function setMode(mode) {
     show(ui.levelup);
   } else if (mode === "pause") {
     show(ui.hud);
+    if (G.player.build) {
+      document.querySelector("#pause .tagline").textContent=buildSummary(G.player.build);
+    }
     show(ui.pause);
     if (ui.muteBtn) ui.muteBtn.textContent = audio.muted ? "Unmute" : "Mute";
   } else if (mode === "dead") {
@@ -541,6 +546,7 @@ function startRun(seed, classId = G.classId) {
     guardUntil: 0, immuneUntil: 0,
     slash: null, axes: [],
     pendingLevels: 0,
+    build: pathTrial ? newBuild() : null,
   };
   lockPlayer(p);
   Object.seal(p);
@@ -556,7 +562,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = capTrial ? "five-motes" : pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = pathTrial ? "paths-of-the-heart" : capTrial ? "five-motes" : pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -637,15 +643,28 @@ function openLevelUp(treasure = false) {
       if (c.id === "pierce") pool[i] = {...c,desc:"Hit one more foe. Each successive hit deals 30% less damage and applies full Chill."};
     }
   }
-  const choices = dealGifts(pool,UPGRADES,branches && treasure);
-  G.choices = choices;
-  offer(run, G, treasure);
+  const build=G.player.build;
+  const special=build && !treasure && milestone(build,level);
+  const eligible=build ? cappedPool(build,pool) : pool;
+  const available=build && !treasure ? levelPool(eligible,run.gifts.at(-1)) : eligible;
+  const choices=special ? special.cards : dealGifts(available,UPGRADES,branches && treasure);
+  showChoices(choices,treasure,special);
+}
+
+function showChoices(choices,treasure,special) {
+  const wizard=G.classId==="wizard", warrior=G.classId==="warrior";
+  if (G.player.build) updateHud();
+  if (G.player.build) G.player.build.slot=special?.slot || null;
+  ui.levelup.querySelector("h2").textContent=special?.title || "Choose a gift";
+  G.choices=choices;
+  offer(run,G,treasure);
+  if (special) run.gifts.at(-1).source=special.slot==="escape" ? "Heart" : special.title;
   ui.choices.innerHTML = choices
     .map(
       (c, i) => `
       <button class="choice" type="button" data-i="${i}">
         <span class="key">${i + 1}</span>
-        <h3>${c.name}${c.rank ? " · " + c.rank : ""}</h3>
+        <h3>${c.name}${c.rank ? " · " + c.rank : ""}${c.limit ? "/" + c.limit : ""}</h3>
         <p>${warrior && !revised && c.id === "multi" ? `Make ${G.player.projectiles + 1} evenly spaced ${trialId === "axes" ? "throws" : "sweeps"} per cycle.` : wizard && !stackTrial && c.id === "multi" ? `Fire ${G.player.projectiles + 1} homing motes per volley.` : c.desc}</p>
       </button>`
     )
@@ -656,20 +675,35 @@ function openLevelUp(treasure = false) {
 function applyUpgrade(id) {
   const p = G.player;
   if (id === "multi" && !canAddProjectile(p)) return;
+  const b=p.build;
+  if (b?.slot && !G.choices.some(c=>c.id===id)) return;
+  if (b && !takeRank(b,id)) return;
   choose(run, id);
+  if (b?.slot) {
+    const slot=b.slot;
+    b[slot]=id;
+    b.slot=null;
+    track(run,G,"Choice",{slot,id});
+    if (slot==="escape") {
+      auth(()=>beginEscape(G.map.heart));
+      setMode("play");
+      updateHud();
+      return;
+    }
+  }
   auth(() => {
     switch (id) {
       case "assassin":
         p.assassin = true;
         break;
       case "damage":
-        p.dmgMul *= 1.25;
+        if (b) p.dmgMul += 0.25; else p.dmgMul *= 1.25;
         break;
       case "haste":
-        p.atkSpd *= 1.18;
+        if (b) p.atkSpd += 0.18; else p.atkSpd *= 1.18;
         break;
       case "boots":
-        p.speed *= 1.14;
+        if (b) p.speed += CLASSES[p.classId].speed*0.14; else p.speed *= 1.14;
         break;
       case "vital":
         p.maxHp += 25;
@@ -704,7 +738,7 @@ function applyUpgrade(id) {
         p.projectiles += 1;
         break;
       case "area":
-        p.area *= 1.22;
+        if (b) p.area += 0.22; else p.area *= 1.22;
         break;
       case "armor":
         p.armor = Math.min(0.65, p.armor + 0.15);
@@ -770,6 +804,12 @@ function dismissDecoy() {
   audio.hit();
 }
 
+function triggerPath() {
+  if (!G.player.build?.path) return;
+  const result=castPath(G,visible);
+  track(run,G,"Path skill",{path:G.player.build.path,...result});
+}
+
 function activateSkill() {
   if (G.mode !== "play") return;
   // Dismissal is available even while the original cast is recharging.
@@ -782,6 +822,7 @@ function activateSkill() {
   if (G.cooldown > 0) return;
   if (G.classId === "rogue") return shadowStep();
   if (G.classId === "warrior") return auth(chargeTrial ? shieldCharge : shieldBash);
+  triggerPath();
   const hits = castNova(G, visible);
   G.cooldown = G.escaping ? 7 : 20;
   track(run, G, "Frost Nova", hits);
@@ -823,6 +864,7 @@ function shieldCharge(held=0) {
   const {ax,ay}=movementInput();
   const c=startCharge(G,ax,ay);
   if (!c) return log(Math.hypot(ax,ay)<=0.01 ? "Move to aim your charge" : "Charge blocked by wall");
+  triggerPath();
   G.charging=G.bashFx=c;
   G.cooldown=G.escaping ? 7 : 20;
   G.focus=focusSeconds;
@@ -874,6 +916,7 @@ function shadowStep() {
   const duration = shadowValue("vanish", G.player.vanish) ?? 3;
   G.decoy = { x, y, life: duration, duration, cd: 0, flow: buildFlowField(G.map, Math.floor(x / TILE), Math.floor(y / TILE)) };
   G.cooldown = G.escaping ? 7 : 20;
+  triggerPath();
   track(run, G, "Shadow Step");
   spawnBurst(x, y, "#97bfea", 20);
   audio.pickup();
@@ -885,6 +928,21 @@ function heal(limit, source) {
   G.player.hp += amount;
   if (amount > 0) track(run, G, "Heal", { source, amount });
   return amount;
+}
+
+function beginEscape(point) {
+  G.escaping = true;
+  G.keeper = awaken(point, G.t);
+  G.cooldown = 0;
+  G.gems.length = 0;
+  track(run, G, "Heart");
+  if (!G.player.build || G.player.build.escape==="flight") {
+    const healed = heal(45, "Heart");
+    showLoot(healed ? "HP" : "Full HP", healed, "#ff8680");
+  }
+  G.waves.push({ rank: 5, spawned: 0, end: Infinity, next: G.t, interval: 0.57 });
+  spawnBurst(point.x, point.y, "#ff5656", 32);
+  log(skillName() + " every 7s · XP sealed");
 }
 
 function claim(point) {
@@ -902,16 +960,10 @@ function claim(point) {
   audio.descend();
   if (point === G.map.heart) {
     G.stealing = false;
-    G.escaping = true;
-    G.keeper = awaken(point, G.t);
-    G.cooldown = 0;
-    G.gems.length = 0;
-    track(run, G, "Heart");
-    const healed = heal(45, "Heart");
-    showLoot(healed ? "HP" : "Full HP", healed, "#ff8680");
-    G.waves.push({ rank: 5, spawned: 0, end: Infinity, next: G.t, interval: 0.57 });
-    spawnBurst(point.x, point.y, "#ff5656", 32);
-    log(skillName() + " every 7s · XP sealed");
+    if (pathTrial) {
+      document.getElementById("gift-source").textContent="The Heart · The gold exit always works";
+      showChoices(escapes,false,{slot:"escape",title:"Choose your escape"});
+    } else beginEscape(point);
     return;
   }
   point.taken = true;
@@ -1008,7 +1060,14 @@ function updateHeist(dt) {
   G.cooldown = Math.max(0, G.cooldown - dt);
   if (G.decoy && (G.decoy.life -= dt) <= 0) dismissDecoy();
   if (G.escaping) {
-    if (dist2(p, entrance) < 32 ** 2) return finish(true);
+    if (dist2(p, entrance) < 32 ** 2) {
+      if (p.build) track(run,G,"Entrance reached");
+      return finish(true);
+    }
+    if (p.build?.escape==="stand" && holdHeart(G,dt)) {
+      track(run,G,"Heart defended");
+      return finish(true);
+    }
   } else {
     // Remember the explored route so the player can retrace it on the radar.
     G.map.trail.add(Math.floor(p.y / TILE) * G.map.width + Math.floor(p.x / TILE));
@@ -1036,7 +1095,10 @@ function updateHeist(dt) {
         log("The graves split open.");
       }
       G.channel += dt / (target.chest ? 0.8 : 1.5);
-      if (G.channel >= 1) claim(target);
+      if (G.channel >= 1) {
+        claim(target);
+        if (G.mode!=="play") return;
+      }
     }
   }
   // Each crystal owns its full independent spawn schedule.
@@ -1075,7 +1137,7 @@ function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
   // A freezing hit can trigger Shatter, but only later hits get bonus damage.
   const frozen = G.t < e.frozenUntil;
   if (G.player.stackFrost && weapon === "Motes" && mote?.chillStacks !== 0) moteChill(G,e,visible,mote?.chillStacks);
-  const dealt = amount * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1);
+  const dealt = amount * (G.t < e.markUntil ? 1.75 : 1) * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1);
   if (!G.player.stackFrost && frozen && G.player.chainFrost && weapon === "Motes") {
     const next = G.enemies.find(other => other !== e && !other.dead && !(other.frozenUntil > G.t) &&
       dist2(e, other) < 110 ** 2 && visible(e, other));
@@ -1094,7 +1156,7 @@ function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
 }
 
 function poisonDamage(e, amount) {
-  const damage=amount*(1-(e.resist || 0));
+  const damage=amount*(G.t<e.markUntil ? 1.75 : 1)*(1-(e.resist || 0));
   const stats=G.player.poisonStats;
   if (G.decoy) stats.stepDamage += Math.min(e.hp,damage);
   recordHit(run,G,e,"Poison",damage);
@@ -1110,6 +1172,20 @@ function killEnemy(e) {
   if (e.dead) return;
   e.dead = true;
   G.kills += 1;
+  const build=G.player.build;
+  if (build && G.t<e.markUntil) {
+    if (build.mastery==="drain") heal(18,"Soul Tap");
+    if (build.mastery==="rupture") {
+      stunAround(G,e,160,3,visible);
+      spawnBurst(e.x,e.y,"#ff90ed",35,260);
+    }
+  }
+  if (build?.escape==="banish" && G.keeper && ++build.kills===5) {
+    spawnBurst(G.keeper.x,G.keeper.y,"#ffc467",50,310);
+    G.keeper=null;
+    track(run,G,"Keeper banished");
+    log("Keeper banished · Return to the entrance");
+  }
   if (e.leader && !G.escaping) {
     e.homeRoom.chest.locked=false;
     track(run,G,"Chest unlocked",{name:e.homeRoom.name,leader:e.leader});
@@ -1324,7 +1400,7 @@ function updatePlayer(dt) {
   if (p.moving) {
     const nx = ax / mag;
     const ny = ay / mag;
-    const speed = p.speed * (usingKeys ? 1 : Math.min(1, mag)) * (G.decoy || (p.rush && G.t < p.guardUntil) ? 1.4 : 1);
+    const speed = p.speed * (G.t<p.build?.sprintUntil ? 1.4 : 1) * (usingKeys ? 1 : Math.min(1, mag)) * (G.decoy || (p.rush && G.t < p.guardUntil) ? 1.4 : 1);
     p.facing = Math.atan2(ny, nx);
     moveWithWalls(p, nx * speed * dt, ny * speed * dt);
   }
@@ -1358,7 +1434,7 @@ function updateKeeper(dt) {
 function damagePlayer(amount, dx, dy, source, origin = "Keeper", stacks = 0) {
   const p = G.player;
   const before = p.hp;
-  const guard = guardFactor(p, G.t);
+  const guard = guardFactor(p, G.t) * (p.build?.mastery==="shelter" && inField(G) ? 0.5 : 1);
   if (!guard) return;
   const {loss, prevented} = weakenedHit(before, amount * (1 - p.armor) * guard, stacks);
   p.hp = before - loss;
@@ -1684,7 +1760,7 @@ function updateHud() {
     skillName() + (G.cooldown > 0 ? ` · ${Math.ceil(G.cooldown)}s` : isCoarse() ? "" : " · Space");
   const atHeart = wings && !G.escaping && G.target===G.map.heart;
   ui.steal.classList.toggle("hidden", !atHeart || p.moving || G.aim || G.stealing);
-  ui.objective.textContent = G.escaping ? "Escape to the gold entrance" :
+  ui.objective.textContent = G.escaping ? escapeGoal(p.build) :
     atHeart ? (G.stealing ? "Stealing… Move to cancel" : p.moving ? "Stop to steal the Heart" :
       isCoarse() ? "Tap Steal Heart to begin" : "Press E to steal the Heart") :
     G.target?.locked ? "Defeat the gold-marked guard" :
@@ -1698,7 +1774,7 @@ function updateHud() {
       aim.ready ? "Release to charge · Center to cancel" : "Wall too close · Turn to aim";
   }
   const n = G.waves.length;
-  ui.waves.textContent = G.escaping ? (G.t < G.keeper.rises ? "The Keeper rises…" :
+  ui.waves.textContent = G.escaping ? (!G.keeper ? "Keeper banished" : G.t < G.keeper.rises ? "The Keeper rises…" :
     G.t < G.keeper.frozenUntil ? "Keeper frozen" :
     G.t < G.keeper.stunnedUntil ? "Keeper staggered" :
     G.decoy && dist2(G.keeper, G.decoy) < 310 ** 2 ? "Keeper deceived" : "The Keeper hunts") : n ?
@@ -2275,6 +2351,7 @@ function render() {
     drawLoot(ctx, G);
     if (G.fields.length) drawFrost(ctx,G);
     drawEnemies();
+    if (G.player.build) drawPath(ctx,G);
     drawPlayer();
     drawBullets();
     drawFx();
@@ -2329,6 +2406,20 @@ function update(dt) {
     G.t += dt;
     if (!G.flow || G.t - G.flowAt > 0.14) refreshFlow();
     updatePlayer(dt);
+    if (G.player.build?.path) {
+      const stunned=advancePath(G,visible);
+      if (stunned) {
+        const p=G.player;
+        track(run,G,"Storm",{stunned:stunned.length});
+        spawnBurst(p.x,p.y,"#8df6ff",52,320);
+        floater(p.x,p.y-24,"Storm · "+stunned.length,"#8df6ff");
+        const keeper=G.keeper;
+        if (p.build.mastery==="thunder") for (const e of stunned) {
+          if (e!==keeper) hurtEnemy(e,2*p.damage*p.dmgMul,p.x,p.y,"Thunderclap");
+        }
+        pruneDead(G.enemies);
+      }
+    }
     updateHeist(dt);
     if (G.mode === "play" && G.keeper) updateKeeper(dt);
     if (G.mode !== "play") return;
@@ -2393,6 +2484,7 @@ function onKey(e, down) {
     else activateSkill();
   }
   if (G.mode === "levelup") {
+    if (e.repeat) return;
     const i = { Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
     if (i != null && G.choices[i]) applyUpgrade(G.choices[i].id);
     return;
@@ -2495,7 +2587,7 @@ window.addEventListener("blur",()=>{
 ui.steal.addEventListener("click", startSteal);
 ui.choices.addEventListener("click", (e) => {
   const btn = e.target.closest(".choice");
-  if (!btn) return;
+  if (!btn || G.mode!=="levelup") return;
   const i = Number(btn.dataset.i);
   if (G.choices[i]) applyUpgrade(G.choices[i].id);
 });

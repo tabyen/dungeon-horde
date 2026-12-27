@@ -77,7 +77,7 @@ test("Storm needs real displacement before expiry and cannot fire twice",()=>{
   g.player.x=143;
   assert.equal(advancePath(g,visible),undefined);
   g.player.x=144;
-  assert.deepEqual(advancePath(g,visible),[g.keeper]);
+  assert.deepEqual(advancePath(g,visible).targets,[g.keeper]);
   assert.equal(g.keeper.stunnedUntil,4);
   assert.equal(advancePath(g,visible),undefined);
   castPath(g,visible);
@@ -111,4 +111,40 @@ test("Thunderclap distinguishes misses, timeouts, hit counts and Keeper staggers
   assert.equal(fx.points[0].x,60);
   g.player.build.mastery="wideStorm";
   assert.equal(stormResult(g,[enemy]).label,"Storm · 1 stunned");
+});
+
+test("dual Thunderclap checks sight from each end and counts overlapping targets once",()=>{
+  const g=setup("stormPath","thunder");
+  g.player.build.dualStrike=true;
+  const [start,both,end,blocked,dead]=g.enemies=[-60,80,230,-100,-30].map(x=>({x,y:0}));
+  dead.dead=true;
+  g.keeper={x:50,y:0};
+  castPath(g,visible);
+  g.player.x=150;
+  const shot=advancePath(g,(_,e)=>e!==blocked);
+  assert.deepEqual(shot.targets,[both,end,g.keeper,start]);
+  assert.deepEqual([...shot.extra],[start]);
+  assert.equal(blocked.stunnedUntil,undefined);
+  assert.equal(start.stunnedUntil,g.t+2);
+  const fx=stormResult(g,shot.targets,shot);
+  assert.equal(fx.hits,3);
+  assert.equal(fx.origin.hits,1);
+  assert.equal(fx.keeperHit,true);
+  assert.equal(fx.origin.x,0);
+  assert.equal(advancePath(g,visible),undefined);
+});
+
+test("only Build 30 Thunderclap adds a second strike, including when only the origin sees the Keeper",()=>{
+  for(const [dual,mastery] of [[false,"thunder"],[true,"tailwind"],[true,"thunder"]]) {
+    const g=setup("stormPath",mastery);
+    g.player.build.dualStrike=dual;
+    g.keeper={x:-40,y:0};
+    castPath(g,visible);
+    g.player.x=150;
+    const shot=advancePath(g,visible);
+    const fx=stormResult(g,shot.targets,shot);
+    assert.equal(fx.keeperHit,dual && mastery==="thunder");
+    assert.equal(fx.hits,0);
+    if (fx.origin) assert.equal(fx.origin.hits,0);
+  }
 });

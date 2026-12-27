@@ -113,11 +113,12 @@ const taperTrial = novaTrial && !location.pathname?.endsWith("/nova25.html");
 const pairTrial = taperTrial && !location.pathname?.endsWith("/taper26.html");
 const capTrial = pairTrial && !location.pathname?.endsWith("/pair27.html");
 const pathTrial = capTrial && !location.pathname?.endsWith("/cap28.html");
-const prototype = pathTrial ? 29 : capTrial ? 28 : pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const dualTrial = pathTrial && !location.pathname?.endsWith("/paths29.html");
+const prototype = dualTrial ? 30 : pathTrial ? 29 : capTrial ? 28 : pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = pathTrial ? "Paths of the Heart" : capTrial ? "Five Motes" : pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = dualTrial ? "Twin Thunder" : pathTrial ? "Paths of the Heart" : capTrial ? "Five Motes" : pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -547,7 +548,7 @@ function startRun(seed, classId = G.classId) {
     guardUntil: 0, immuneUntil: 0,
     slash: null, axes: [],
     pendingLevels: 0,
-    build: pathTrial ? newBuild() : null,
+    build: pathTrial ? newBuild(dualTrial) : null,
   };
   lockPlayer(p);
   Object.seal(p);
@@ -563,7 +564,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = pathTrial ? "paths-of-the-heart" : capTrial ? "five-motes" : pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = dualTrial ? "twin-thunder" : pathTrial ? "paths-of-the-heart" : capTrial ? "five-motes" : pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -2411,20 +2412,24 @@ function update(dt) {
     if (G.player.build?.path) {
       const build=G.player.build;
       const armed=build.storm;
-      const stunned=advancePath(G,visible);
+      const strike=advancePath(G,visible);
+      const stunned=strike?.targets;
       if (armed && !build.storm) {
-        build.stormFx=stormResult(G,stunned);
+        build.stormFx=stormResult(G,stunned,strike);
         if (!stunned) track(run,G,"Storm expired",{label:build.stormFx.label});
       }
       if (stunned) {
         const p=G.player;
         const fx=build.stormFx;
-        track(run,G,"Storm",{stunned:stunned.length,label:fx.label,keeperStunned:fx.keeperHit});
+        track(run,G,"Storm",{stunned:stunned.length,label:fx.label,keeperStunned:fx.keeperHit,
+          ...(fx.origin ? {originOnly:fx.origin.hits,destination:fx.hits-fx.origin.hits} : {})});
         if (fx.thunder) audio.thunder();
         spawnBurst(p.x,p.y,"#8df6ff",52,320);
         const keeper=G.keeper;
         if (p.build.mastery==="thunder") for (const e of stunned) {
-          if (e!==keeper) hurtEnemy(e,2*p.damage*p.dmgMul,p.x,p.y,"Thunderclap");
+          if (e===keeper) continue;
+          const at=strike.extra?.has(e) ? strike.origin : p;
+          hurtEnemy(e,2*p.damage*p.dmgMul,at.x,at.y,"Thunderclap");
         }
         pruneDead(G.enemies);
       }

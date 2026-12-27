@@ -50,7 +50,8 @@ function detail(parent, r) {
       (e.struck??"…")+(e.keeperStunned?" + Keeper":""),e.axesInFlight]));
   table(parent,"Storm activity",["Time","Room","Result"],
     r.events.filter(e=>e.type==="Storm" || e.type==="Storm expired")
-      .map(e=>[clock(e.seconds),e.room,e.label ?? ("Storm · "+e.stunned+" stunned")]));
+      .map(e=>[clock(e.seconds),e.room,(e.label ?? ("Storm · "+e.stunned+" stunned"))+
+        (e.originOnly==null ? "" : " · "+e.destination+" at destination, "+e.originOnly+" extra at start")]));
   table(parent, "Gift choices", ["Time","Source","Picked","Passed over"], r.gifts.map(h => [
     clock(h.seconds), h.source, h.picked || "Unfinished", h.offered.filter(c => c.name !== h.picked).map(c=>c.name).join(", "),
   ]));
@@ -110,7 +111,7 @@ export function bindJournal(history, current, prototype = 7) {
     dialog.showModal();
   }));
   download.addEventListener("click", () => {
-    const data = JSON.stringify({ version: 1, prototype: prototype === 29 ? "Paths of the Heart" : prototype === 28 ? "Five Motes" : prototype === 27 ? "Chilling Pair" : prototype === 26 ? "Tapered Motes" : prototype === 25 ? "Nova Ice" : prototype === 24 ? "Half Chill" : prototype === 23 ? "Heavy Footing" : prototype === 22 ? "Twin Motes" : prototype === 21 ? "Aim and Charge" : prototype === 20 ? "Shield Charge" : prototype === 19 ? "Divided Halls" : prototype === 18 ? "Hold the Line" : prototype === 17 ? "Treasure Branches" : prototype === 16 ? "Direct Pursuit" : prototype === 15 ? "The Stronghold" : prototype === 14 ? "Weakening Poison" : prototype === 13 ? "Poisoned Knives" : prototype === 12 ? "Homing Motes" : prototype === 11 ? "Frost Resistance" : prototype >= 9 ? "Stacking Chill" : prototype === 8 ? "Returning Axes" : "Warrior weapons", runs }, null, 2);
+    const data = JSON.stringify({ version: 1, prototype: prototype === 30 ? "Twin Thunder" : prototype === 29 ? "Paths of the Heart" : prototype === 28 ? "Five Motes" : prototype === 27 ? "Chilling Pair" : prototype === 26 ? "Tapered Motes" : prototype === 25 ? "Nova Ice" : prototype === 24 ? "Half Chill" : prototype === 23 ? "Heavy Footing" : prototype === 22 ? "Twin Motes" : prototype === 21 ? "Aim and Charge" : prototype === 20 ? "Shield Charge" : prototype === 19 ? "Divided Halls" : prototype === 18 ? "Hold the Line" : prototype === 17 ? "Treasure Branches" : prototype === 16 ? "Direct Pursuit" : prototype === 15 ? "The Stronghold" : prototype === 14 ? "Weakening Poison" : prototype === 13 ? "Poisoned Knives" : prototype === 12 ? "Homing Motes" : prototype === 11 ? "Frost Resistance" : prototype >= 9 ? "Stacking Chill" : prototype === 8 ? "Returning Axes" : "Warrior weapons", runs }, null, 2);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([data], { type:"application/json" }));
     link.download = "crawler-playtests-p" + prototype + "-" + new Date().toISOString().slice(0,10) + ".json";

@@ -29,15 +29,22 @@ export const escapes = [
   card("stand","Last Stand","No heal. Survive 12s inside the Heart ring to escape here. Leaving resets progress."),
 ];
 
-export function newBuild() {
-  return {ranks:{}, path:null, mastery:null, escape:null, kills:0, held:0,
+export function newBuild(dualStrike=false) {
+  return {dualStrike,ranks:{}, path:null, mastery:null, escape:null, kills:0, held:0,
     field:null, storm:null, stormFx:null, sprintUntil:0};
+}
+
+function masteryCards(build) {
+  const cards=advanced[build.path];
+  if (!build.dualStrike || build.path!=="stormPath") return cards;
+  return cards.map(c=>c.id==="thunder" ? {...c,
+    desc:"Strike at both ends of your move. Each foe takes double weapon damage once. The Keeper only staggers."} : c);
 }
 
 export function milestone(build,level) {
   if (!build.path && level>=5) return {slot:"path",title:"Choose a path",cards:paths};
   if (build.path && !build.mastery && level>=11) return {
-    slot:"mastery",title:paths.find(c=>c.id===build.path).name+" mastery",cards:advanced[build.path]};
+    slot:"mastery",title:paths.find(c=>c.id===build.path).name+" mastery",cards:masteryCards(build)};
 }
 
 export function cappedPool(build,pool) {
@@ -90,9 +97,9 @@ export function inField(g) {
   return f && g.t<f.until && distance(g.player,f)<=f.radius;
 }
 
-export function stunAround(g,at,radius,seconds,visible) {
-  const targets=g.enemies.filter(e=>!e.dead && distance(at,e)<=radius && visible(at,e));
-  if (g.keeper && distance(at,g.keeper)<=radius && visible(at,g.keeper)) targets.push(g.keeper);
+export function stunAround(g,at,radius,seconds,visible,exclude=null) {
+  const targets=g.enemies.filter(e=>!e.dead && !exclude?.has(e) && distance(at,e)<=radius && visible(at,e));
+  if (g.keeper && !exclude?.has(g.keeper) && distance(at,g.keeper)<=radius && visible(at,g.keeper)) targets.push(g.keeper);
   for (const e of targets) {
     e.stunnedUntil=Math.max(e.stunnedUntil||0,g.t+seconds);
     e.charge=null;
@@ -110,10 +117,15 @@ export function advancePath(g,visible) {
   if (!b.storm) return;
   if (g.t>=b.storm.until) { b.storm=null; return; }
   if (distance(g.player,b.storm)<144) return;
+  const origin=b.storm;
   b.storm=null;
   if (b.mastery==="tailwind") b.sprintUntil=g.t+3;
   const wide=b.mastery==="wideStorm";
-  return stunAround(g,g.player,wide?240:160,wide?3:2,visible);
+  const targets=stunAround(g,g.player,wide?240:160,wide?3:2,visible);
+  if (!b.dualStrike || b.mastery!=="thunder") return {targets};
+  // Resolve the original destination strike first so overlap never doubles a hit.
+  const extra=stunAround(g,origin,160,2,visible,new Set(targets));
+  return {targets:targets.concat(extra),origin,extra:new Set(extra)};
 }
 
 export const standRadius=144;
@@ -159,6 +171,6 @@ export function buildSummary(b) {
   if (b.escape) return escapes.find(c=>c.id===b.escape).desc+" The gold entrance always works.";
   const path=paths.find(c=>c.id===b.path);
   if (!path) return "Choose a path at level 5 and a mastery at level 11. Steal the Heart to choose your escape.";
-  const mastery=advanced[b.path].find(c=>c.id===b.mastery);
+  const mastery=masteryCards(b).find(c=>c.id===b.mastery);
   return path.name+" · "+path.desc+" "+(mastery ? mastery.name+" · "+mastery.desc : "Choose a mastery at level 11.");
 }

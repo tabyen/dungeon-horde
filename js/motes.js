@@ -10,11 +10,15 @@ export function moteDamage(base, number, priorHits, diminishing) {
   return base * (motePercent(number, diminishing) / 100) * 0.7 ** priorHits;
 }
 
+export function chillPerMote(p, number) {
+  return number <= 2 ? 1 : p.bonusChill;
+}
+
 export function grantCrown(p, allowPierce = true, halfChill = false) {
   p.projectiles++;
   if (p.stackFrost) {
     const percent = motePercent(p.projectiles, p.diminishingMotes);
-    return `+1 mote at ${percent}% damage` + (halfChill ? ", half Chill" : "");
+    return `+1 mote at ${percent}% damage` + (p.bonusChill === 0 ? ", no Chill" : halfChill ? ", half Chill" : "");
   }
   if (!allowPierce) return p.weapon === "axes8" ? "+40% base throw rate" : "+1 projectile";
   p.pierce++;

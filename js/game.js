@@ -2,7 +2,7 @@ import {dealGifts,elitePack,reinforcements} from "./branches.js";
 import { Enemy } from "./enemy.js";
 import { steer } from "./steering.js";
 import { weakenedHit, poison, tickPoison, spreadPoison, drawPoison, poisonChoices } from "./poison.js";
-import { moteDamage, motePercent, grantCrown } from "./motes.js";
+import { chillPerMote, moteDamage, motePercent, grantCrown } from "./motes.js";
 import { weapons, attackRate, sweep, throwAxe, advanceAxe, drawSteel } from "./warrior.js";
 import { startCharge, advanceCharge, drawCharge, chargePreview, drawAim } from "./charge.js";
 import { bash, bashRadius, guardFactor, shieldChoices } from "./shield.js";
@@ -108,11 +108,12 @@ const iceTrial = twinTrial && !location.pathname?.endsWith("/twin22.html");
 const halfTrial = iceTrial && !location.pathname?.endsWith("/ice23.html");
 const novaTrial = halfTrial && !location.pathname?.endsWith("/half24.html");
 const taperTrial = novaTrial && !location.pathname?.endsWith("/nova25.html");
-const prototype = taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const pairTrial = taperTrial && !location.pathname?.endsWith("/taper26.html");
+const prototype = pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -440,7 +441,7 @@ function selectHero(id) {
   document.getElementById("wizard-art").classList.toggle("hidden", !wizard);
   document.getElementById("rogue-art").classList.toggle("hidden", id !== "rogue");
   document.getElementById("warrior-art").classList.toggle("hidden", id !== "warrior");
-  document.getElementById("weapon-copy").textContent = id === "warrior" ? trial.copy : wizard ? (twinTrial ? "Fire two motes. The second deals 60% damage. Both apply full Chill." : stackTrial ? "Motes slow foes. Freeze most foes in 3 hits, Brutes in 4 and Husks in 5." : "Motes seek enemies.") :
+  document.getElementById("weapon-copy").textContent = id === "warrior" ? trial.copy : wizard ? (pairTrial ? "Only the first two motes apply Chill. Extra motes deal damage only." : twinTrial ? "Fire two motes. The second deals 60% damage. Both apply full Chill." : stackTrial ? "Motes slow foes. Freeze most foes in 3 hits, Brutes in 4 and Husks in 5." : "Motes seek enemies.") :
     weakening ? "Knives poison for 3s. Each green drop cuts enemy damage by 10%, up to 30%." :
     poisonTrial ? "Knives poison foes for 3s. Green drops show up to three stacks." : "Knives fire automatically.";
   document.getElementById("touch-skill").textContent = skillName();
@@ -515,6 +516,7 @@ function startRun(seed, classId = G.classId) {
     volleys: 0,
     stackFrost: stackTrial && classId === "wizard", coldSnap: 0,
     novaIceOnly: novaTrial,
+    bonusChill: pairTrial ? 0 : halfTrial ? 0.5 : 1,
     diminishingMotes: taperTrial && classId === "wizard",
     frostStats: {motes:0, chain:0, kills:0, icePatches:0},
     deepFreeze: 0, shatter: 0, permafrost: 0, chainFrost: 0,
@@ -551,7 +553,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -628,7 +630,7 @@ function openLevelUp(treasure = false) {
   }
   if (wizard && stackTrial) {
     for (const [i,c] of pool.entries()) {
-      if (c.id === "multi") pool[i] = {...c,desc:halfTrial ? `Fire ${G.player.projectiles+1} motes. The new mote deals ${motePercent(G.player.projectiles+1, G.player.diminishingMotes)}% damage and adds half a Chill stack.` : `Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
+      if (c.id === "multi") pool[i] = {...c,desc:halfTrial ? `Fire ${G.player.projectiles+1} motes. The new mote deals ${motePercent(G.player.projectiles+1, G.player.diminishingMotes)}% damage and ${pairTrial ? "applies no Chill" : "adds half a Chill stack"}.` : `Fire ${G.player.projectiles+1} motes. Extra motes deal 60% damage and apply full Chill.`};
       if (c.id === "pierce") pool[i] = {...c,desc:"Hit one more foe. Each successive hit deals 30% less damage and applies full Chill."};
     }
   }
@@ -1068,7 +1070,7 @@ function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
   if (e.dead) return;
   // A freezing hit can trigger Shatter, but only later hits get bonus damage.
   const frozen = G.t < e.frozenUntil;
-  if (G.player.stackFrost && weapon === "Motes") moteChill(G,e,visible,mote?.chillStacks);
+  if (G.player.stackFrost && weapon === "Motes" && mote?.chillStacks !== 0) moteChill(G,e,visible,mote?.chillStacks);
   const dealt = amount * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1);
   if (!G.player.stackFrost && frozen && G.player.chainFrost && weapon === "Motes") {
     const next = G.enemies.find(other => other !== e && !other.dead && !(other.frozenUntil > G.t) &&
@@ -1240,7 +1242,7 @@ function fireWeapons(dt) {
         damage: p.damage * p.dmgMul,
         pierce: p.pierce,
         kind: "missile", extra: i > 0, moteNumber: i + 1,
-        chillStacks: halfTrial && i >= 2 ? 0.5 : 1,
+        chillStacks: chillPerMote(p, i + 1),
         delay: Math.floor(i / targets.length) * spacing,
         hit: new Set(),
         targetId: t.id,

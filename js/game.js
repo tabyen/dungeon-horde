@@ -1,5 +1,6 @@
+import { insideRing, countBanishKill, banishGoal, drawSignals, crystalStatus, markedDamage } from "./keeper-ring.js";
 import { stormResult, drawStorm } from "./storm-fx.js";
-import { buildSummary, newBuild, milestone, cappedPool, levelPool, takeRank, escapes, castPath, advancePath, stunAround, inField, holdHeart, escapeGoal, drawPath } from "./paths.js";
+import { buildSummary, newBuild, milestone, cappedPool, levelPool, takeRank, escapeCards, castPath, advancePath, stunAround, inField, holdHeart, escapeGoal, drawPath } from "./paths.js";
 import {dealGifts,elitePack,reinforcements} from "./branches.js";
 import { Enemy } from "./enemy.js";
 import { steer } from "./steering.js";
@@ -114,11 +115,12 @@ const pairTrial = taperTrial && !location.pathname?.endsWith("/taper26.html");
 const capTrial = pairTrial && !location.pathname?.endsWith("/pair27.html");
 const pathTrial = capTrial && !location.pathname?.endsWith("/cap28.html");
 const dualTrial = pathTrial && !location.pathname?.endsWith("/paths29.html");
-const prototype = dualTrial ? 30 : pathTrial ? 29 : capTrial ? 28 : pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
+const ringTrial = dualTrial && !location.pathname?.endsWith("/twin30.html");
+const prototype = ringTrial ? 31 : dualTrial ? 30 : pathTrial ? 29 : capTrial ? 28 : pairTrial ? 27 : taperTrial ? 26 : novaTrial ? 25 : halfTrial ? 24 : iceTrial ? 23 : twinTrial ? 22 : aimTrial ? 21 : chargeTrial ? 20 : wings ? 19 : holdTrial ? 18 : branches ? 17 : directTrial ? 16 : stronghold ? 15 : weakening ? 14 : poisonTrial ? 13 : stackTrial ? 12 : revised ? 8 : 7;
 document.getElementById("version").textContent = prototype;
 const trial = weapons[trialId];
 if (wings) document.getElementById("heart-action").textContent = "Stop and press E or tap Steal Heart at the";
-document.getElementById("trial").textContent = dualTrial ? "Twin Thunder" : pathTrial ? "Paths of the Heart" : capTrial ? "Five Motes" : pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
+document.getElementById("trial").textContent = ringTrial ? "Keeper’s Ring" : dualTrial ? "Twin Thunder" : pathTrial ? "Paths of the Heart" : capTrial ? "Five Motes" : pairTrial ? "Chilling Pair" : taperTrial ? "Tapered Motes" : novaTrial ? "Nova Ice" : halfTrial ? "Half Chill" : iceTrial ? "Heavy Footing" : twinTrial ? "Twin Motes" : aimTrial ? "Aim and Charge" : chargeTrial ? "Shield Charge" : wings ? "Divided Halls" : holdTrial ? "Hold the Line" : branches ? "Treasure Branches" : directTrial ? "Direct Pursuit" : stronghold ? "The Stronghold" : weakening ? "Weakening Poison" : poisonTrial ? "Poisoned Knives" : stackTrial ? "Homing Motes" : trial.name;
 const CLASSES = {
   rogue: {
     name: "Rogue",
@@ -548,7 +550,7 @@ function startRun(seed, classId = G.classId) {
     guardUntil: 0, immuneUntil: 0,
     slash: null, axes: [],
     pendingLevels: 0,
-    build: pathTrial ? newBuild(dualTrial) : null,
+    build: pathTrial ? newBuild(dualTrial,ringTrial) : null,
   };
   lockPlayer(p);
   Object.seal(p);
@@ -564,7 +566,7 @@ function startRun(seed, classId = G.classId) {
     gate: G.map.spawn, heart: G.map.stairs, crossing: G.map.crossing,
     escapeTiles: G.map.home.dist[G.map.stairs.y*G.map.width+G.map.stairs.x],
   };
-  run.trial = dualTrial ? "twin-thunder" : pathTrial ? "paths-of-the-heart" : capTrial ? "five-motes" : pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
+  run.trial = ringTrial ? "keepers-ring" : dualTrial ? "twin-thunder" : pathTrial ? "paths-of-the-heart" : capTrial ? "five-motes" : pairTrial ? "chilling-pair" : taperTrial ? "tapered-motes" : novaTrial ? "nova-ice" : halfTrial ? "half-chill" : iceTrial ? "heavy-footing" : twinTrial ? "twin-motes" : aimTrial ? "aim" : chargeTrial ? "charge" : wings ? "wings" : holdTrial ? "hold-the-line" : branches ? "branches" : directTrial ? "pursuit" : stronghold ? "stronghold" : weakening ? "weakening" : poisonTrial ? "poison" : stackTrial ? "motes" : trialId;
   setMode("play");
   log(wings ? "Find the nearby Treasury · Four crystals unlock the Heart" : branches ? "Treasury east · Four optional class chests" : "The guards are listening.");
   audio.descend();
@@ -964,7 +966,7 @@ function claim(point) {
     G.stealing = false;
     if (pathTrial) {
       document.getElementById("gift-source").textContent="The Heart · The gold exit always works";
-      showChoices(escapes,false,{slot:"escape",title:"Choose your escape"});
+      showChoices(escapeCards(G.player.build),false,{slot:"escape",title:"Choose your escape"});
     } else beginEscape(point);
     return;
   }
@@ -986,8 +988,8 @@ function claim(point) {
   log(branches && !(G.count%2) ? "Unexplored rooms awaken · +12% damage" : "+12% damage · " + skillName() + " ready");
   if (G.count === REQUIRED || G.count === G.map.crystals.length) {
     const all = G.count === G.map.crystals.length;
-    ui.milestone.textContent = all ? "◆  All six collected · Escape for a Full Clear" : "Heart unlocked · Two optional crystals remain";
-    G.map.bannerUntil = G.t + 3;
+    ui.milestone.textContent = ringTrial && all ? crystalStatus(G) : all ? "◆  All six collected · Escape for a Full Clear" : "Heart unlocked · Two optional crystals remain";
+    G.map.bannerUntil = G.t + (ringTrial && all ? 5 : 3);
     audio.level();
   }
 }
@@ -1139,7 +1141,7 @@ function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
   // A freezing hit can trigger Shatter, but only later hits get bonus damage.
   const frozen = G.t < e.frozenUntil;
   if (G.player.stackFrost && weapon === "Motes" && mote?.chillStacks !== 0) moteChill(G,e,visible,mote?.chillStacks);
-  const dealt = amount * (G.t < e.markUntil ? 1.75 : 1) * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1);
+  const dealt = markedDamage(run,G,e,amount * (1 - (e.resist || 0)) * (frozen && weapon === "Motes" ? 1.5 : 1));
   if (!G.player.stackFrost && frozen && G.player.chainFrost && weapon === "Motes") {
     const next = G.enemies.find(other => other !== e && !other.dead && !(other.frozenUntil > G.t) &&
       dist2(e, other) < 110 ** 2 && visible(e, other));
@@ -1158,7 +1160,7 @@ function hurtEnemy(e, amount, fromX, fromY, weapon = "Knives", mote = null) {
 }
 
 function poisonDamage(e, amount) {
-  const damage=amount*(G.t<e.markUntil ? 1.75 : 1)*(1-(e.resist || 0));
+  const damage=markedDamage(run,G,e,amount*(1-(e.resist || 0)));
   const stats=G.player.poisonStats;
   if (G.decoy) stats.stepDamage += Math.min(e.hp,damage);
   recordHit(run,G,e,"Poison",damage);
@@ -1178,11 +1180,21 @@ function killEnemy(e) {
   if (build && G.t<e.markUntil) {
     if (build.mastery==="drain") heal(18,"Soul Tap");
     if (build.mastery==="rupture") {
-      stunAround(G,e,160,3,visible);
+      const stunned=stunAround(G,e,160,3,visible);
+      if (ringTrial) {
+        build.ruptures.push({x:e.x,y:e.y,born:G.t});
+        track(run,G,"Rupture",{stunned:stunned.length,keeperStunned:stunned.includes(G.keeper)});
+        floater(e.x,e.y-24,"Rupture · "+stunned.length,"#f8aeff");
+      }
       spawnBurst(e.x,e.y,"#ff90ed",35,260);
     }
   }
-  if (build?.escape==="banish" && G.keeper && ++build.kills===5) {
+  const progress=countBanishKill(G);
+  if (ringTrial && progress) {
+    track(run,G,"Banishment kill",progress);
+    if (progress.counted) floater(e.x,e.y-22,"Seal "+progress.kills+"/"+banishGoal,"#ffdf80");
+  }
+  if (progress?.kills===banishGoal) {
     spawnBurst(G.keeper.x,G.keeper.y,"#ffc467",50,310);
     G.keeper=null;
     track(run,G,"Keeper banished");
@@ -1711,6 +1723,8 @@ function updatePickups() {
 }
 
 function updateFx(dt) {
+  const build=G.player.build;
+  if (build?.ruptures.length) build.ruptures=build.ruptures.filter(r=>G.t-r.born<0.65);
   if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 18);
   if (G.noteT > 0 && (G.noteT -= dt) <= 0) ui.log.textContent = "";
   for (let i = G.particles.length - 1; i >= 0; i--) {
@@ -1752,7 +1766,9 @@ function fmtTime(t) {
 
 function updateHud() {
   const p = G.player;
-  ui.milestone.classList.toggle("hidden", !(G.t < G.map.bannerUntil) || G.escaping);
+  const nearHeart=ringTrial && G.count>=REQUIRED && dist2(p,G.map.heart)<144**2 && visible(p,G.map.heart);
+  if (nearHeart || (ringTrial && G.t<G.map.bannerUntil)) ui.milestone.textContent=crystalStatus(G);
+  ui.milestone.classList.toggle("hidden", G.mode!=="play" || G.escaping || (!nearHeart && !(G.t<G.map.bannerUntil)));
   ui.floor.textContent = `◆ ${G.count} / ${G.map.crystals.length}`;
   const canDismiss = weakening && !!G.decoy;
   ui.step.classList.toggle("cooling", !canDismiss && G.cooldown > 0);
@@ -1775,6 +1791,8 @@ function updateHud() {
     ui.objective.textContent=!aim ? (isCoarse()?"Drag the stick to aim":"Aim with WASD or arrows") :
       aim.ready ? "Release to charge · Center to cancel" : "Wall too close · Turn to aim";
   }
+  const sealing=ringTrial && p.build.escape==="banish" && G.keeper;
+  if (sealing) ui.objective.textContent=(insideRing(G)?"Inside":"Outside")+" ring · "+p.build.kills+"/"+banishGoal+" kills";
   const n = G.waves.length;
   ui.waves.textContent = G.escaping ? (!G.keeper ? "Keeper banished" : G.t < G.keeper.rises ? "The Keeper rises…" :
     G.t < G.keeper.frozenUntil ? "Keeper frozen" :
@@ -1784,7 +1802,7 @@ function updateHud() {
   if (p.volleys && !G.decoy) ui.waves.textContent += ` · Assassin ×${p.volleys}`;
   ui.timer.textContent = fmtTime(G.t);
   ui.kills.textContent = W < 640 ? `${G.kills}` : `${G.kills} slain`;
-  ui.xp.style.width = G.escaping ? "0%" : `${(p.xp / p.xpNeed) * 100}%`;
+  ui.xp.style.width = sealing ? (100*p.build.kills/banishGoal)+"%" : G.escaping ? "0%" : `${(p.xp / p.xpNeed) * 100}%`;
   const ratio = p.hp / p.maxHp;
   ui.hpfill.style.width = `${Math.max(0, ratio) * 100}%`;
   ui.hpfill.style.background =
@@ -2362,6 +2380,7 @@ function render() {
     if (G.keeper) drawKeeper(ctx, G);
     if (G.t < G.keeper?.frozenUntil) drawIce(ctx,G.keeper.x-G.camX,G.keeper.y-G.camY,34);
     if(G.aim) drawAim(ctx,G.player,worldToScreen,currentAim(),G.focus/focusSeconds);
+    if (ringTrial) drawSignals(ctx,G);
     drawRadar(ctx, G);
     drawStorm(ctx,G,W,H);
   } catch (err) {

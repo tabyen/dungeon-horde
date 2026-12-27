@@ -29,8 +29,14 @@ export const escapes = [
   card("stand","Last Stand","No heal. Survive 12s inside the Heart ring to escape here. Leaving resets progress."),
 ];
 
-export function newBuild(dualStrike=false) {
-  return {dualStrike,ranks:{}, path:null, mastery:null, escape:null, kills:0, held:0,
+export function escapeCards(build) {
+  if (!build.ringTrial) return escapes;
+  return escapes.map(c=>c.id!=="banish" ? c : {...c,
+    desc:"No heal. Kill 5 foes while inside the Keeper’s ring to banish it. Escape at the gold entrance."});
+}
+
+export function newBuild(dualStrike=false,ringTrial=false) {
+  return {dualStrike,ringTrial,ruptures:[],ranks:{}, path:null, mastery:null, escape:null, kills:0, held:0,
     field:null, storm:null, stormFx:null, sprintUntil:0};
 }
 
@@ -168,7 +174,7 @@ export function drawPath(ctx,g) {
 }
 
 export function buildSummary(b) {
-  if (b.escape) return escapes.find(c=>c.id===b.escape).desc+" The gold entrance always works.";
+  if (b.escape) return escapeCards(b).find(c=>c.id===b.escape).desc+" The gold entrance always works.";
   const path=paths.find(c=>c.id===b.path);
   if (!path) return "Choose a path at level 5 and a mastery at level 11. Steal the Heart to choose your escape.";
   const mastery=masteryCards(b).find(c=>c.id===b.mastery);

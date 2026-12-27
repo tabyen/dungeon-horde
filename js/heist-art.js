@@ -174,7 +174,7 @@ export function drawRadar(ctx, G) {
       ctx.fillStyle = gold;
       ctx.fillRect(c.x / TILE * scale - 3, c.y / TILE * scale - 2, 6, 4);
     }
-    for (const c of map.crystals) if (c.seen && !c.taken) mark(c, ice, false);
+    for (const c of map.crystals) if (c.seen && !c.taken) mark(c, ice, player.build?.ringTrial);
   }
   ctx.translate(px * scale, py * scale);
   ring(ctx, 3, "#140d07", 3);

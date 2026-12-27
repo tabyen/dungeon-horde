@@ -14,7 +14,16 @@ export function chillPerMote(p, number) {
   return number <= 2 ? 1 : p.bonusChill;
 }
 
+// The Crown has its own slot regardless of pickup order.
+export function canAddProjectile(p) {
+  return !p.cappedMotes || p.projectiles < (p.crownMote ? 5 : 4);
+}
+
 export function grantCrown(p, allowPierce = true, halfChill = false) {
+  if (p.cappedMotes) {
+    if (p.crownMote) return "Crown already claimed";
+    p.crownMote = true;
+  }
   p.projectiles++;
   if (p.stackFrost) {
     const percent = motePercent(p.projectiles, p.diminishingMotes);

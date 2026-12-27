@@ -18,7 +18,7 @@ const advanced = {
     card("doubleMark","Twin Sigils","Mark the two toughest nearby foes with each skill use."),
   ],
   stormPath:[
-    card("thunder","Thunderclap","Your storm hits stunned foes for double weapon damage. The Keeper only staggers."),
+    card("thunder","Thunderclap","Cross the blue ring to strike stunned foes for double weapon damage. The Keeper only staggers."),
     card("tailwind","Tailwind","Sprint 40% faster for 3s after you trigger your storm."),
     card("wideStorm","Rolling Thunder","Your storm reaches 50% farther and stuns for 3s."),
   ],
@@ -31,7 +31,7 @@ export const escapes = [
 
 export function newBuild() {
   return {ranks:{}, path:null, mastery:null, escape:null, kills:0, held:0,
-    field:null, storm:null, sprintUntil:0};
+    field:null, storm:null, stormFx:null, sprintUntil:0};
 }
 
 export function milestone(build,level) {

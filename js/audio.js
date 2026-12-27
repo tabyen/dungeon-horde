@@ -159,6 +159,13 @@ export function createAudio() {
         beep(810, 0.18, "sine", 0.16, -250);
       });
     },
+    thunder() {
+      whenRunning(() => {
+        noise(0.19, 0.46);
+        beep(125, 0.48, "triangle", 0.62, -80);
+        beep(410, 0.07, "sawtooth", 0.12, -310);
+      });
+    },
     frost() {
       whenRunning(() => {
         beep(1175, 0.35, "sine", 0.21, -790);

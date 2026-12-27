@@ -48,6 +48,9 @@ function detail(parent, r) {
   if (r.charges) table(parent,"Shield Charge",["Time","Room","Tiles","Hits","Axes out"],
     r.events.filter(e=>e.type==="Shield Charge").map(e=>[clock(e.seconds),e.room,e.tiles??"…",
       (e.struck??"…")+(e.keeperStunned?" + Keeper":""),e.axesInFlight]));
+  table(parent,"Storm activity",["Time","Room","Result"],
+    r.events.filter(e=>e.type==="Storm" || e.type==="Storm expired")
+      .map(e=>[clock(e.seconds),e.room,e.label ?? ("Storm · "+e.stunned+" stunned")]));
   table(parent, "Gift choices", ["Time","Source","Picked","Passed over"], r.gifts.map(h => [
     clock(h.seconds), h.source, h.picked || "Unfinished", h.offered.filter(c => c.name !== h.picked).map(c=>c.name).join(", "),
   ]));

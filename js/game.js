@@ -1,3 +1,4 @@
+import { stormResult, drawStorm } from "./storm-fx.js";
 import { buildSummary, newBuild, milestone, cappedPool, levelPool, takeRank, escapes, castPath, advancePath, stunAround, inField, holdHeart, escapeGoal, drawPath } from "./paths.js";
 import {dealGifts,elitePack,reinforcements} from "./branches.js";
 import { Enemy } from "./enemy.js";
@@ -2361,6 +2362,7 @@ function render() {
     if (G.t < G.keeper?.frozenUntil) drawIce(ctx,G.keeper.x-G.camX,G.keeper.y-G.camY,34);
     if(G.aim) drawAim(ctx,G.player,worldToScreen,currentAim(),G.focus/focusSeconds);
     drawRadar(ctx, G);
+    drawStorm(ctx,G,W,H);
   } catch (err) {
     log(String(err && err.message ? err.message : err));
   }
@@ -2407,12 +2409,19 @@ function update(dt) {
     if (!G.flow || G.t - G.flowAt > 0.14) refreshFlow();
     updatePlayer(dt);
     if (G.player.build?.path) {
+      const build=G.player.build;
+      const armed=build.storm;
       const stunned=advancePath(G,visible);
+      if (armed && !build.storm) {
+        build.stormFx=stormResult(G,stunned);
+        if (!stunned) track(run,G,"Storm expired",{label:build.stormFx.label});
+      }
       if (stunned) {
         const p=G.player;
-        track(run,G,"Storm",{stunned:stunned.length});
+        const fx=build.stormFx;
+        track(run,G,"Storm",{stunned:stunned.length,label:fx.label,keeperStunned:fx.keeperHit});
+        if (fx.thunder) audio.thunder();
         spawnBurst(p.x,p.y,"#8df6ff",52,320);
-        floater(p.x,p.y-24,"Storm · "+stunned.length,"#8df6ff");
         const keeper=G.keeper;
         if (p.build.mastery==="thunder") for (const e of stunned) {
           if (e!==keeper) hurtEnemy(e,2*p.damage*p.dmgMul,p.x,p.y,"Thunderclap");

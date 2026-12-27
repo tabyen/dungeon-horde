@@ -95,3 +95,20 @@ test("Last Stand requires 12 continuous seconds in the ring",()=>{
   g.player.x=0;
   assert.equal(holdHeart(g,12),true);
 });
+
+import {stormResult} from "../js/storm-fx.js";
+
+test("Thunderclap distinguishes misses, timeouts, hit counts and Keeper staggers",()=>{
+  const g=setup("stormPath","thunder");
+  g.keeper={x:10,y:0};
+  assert.equal(stormResult(g,[]).label,"Thunderclap · Miss");
+  assert.equal(stormResult(g).label,"Thunderclap · Expired");
+  assert.equal(stormResult(g,[g.keeper]).label,"Thunderclap · Keeper staggered");
+  const enemy={x:60,y:30};
+  const fx=stormResult(g,[enemy,g.keeper]);
+  enemy.x=90;
+  assert.equal(fx.label,"Thunderclap · 1 hit + Keeper staggered");
+  assert.equal(fx.points[0].x,60);
+  g.player.build.mastery="wideStorm";
+  assert.equal(stormResult(g,[enemy]).label,"Storm · 1 stunned");
+});

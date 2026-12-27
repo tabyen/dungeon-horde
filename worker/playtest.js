@@ -9,11 +9,11 @@ function gate(message="",status=200) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/site.css"></head><body><main>
 <form class="gate" method="post">
-<div class="tag">Closed playtest · Build 20</div><h2>Crawler II</h2>
+<div class="tag">Closed playtest · Build 31</div><h2>Crawler II</h2>
 ${message ? '<p role="alert">'+message+'</p>' : ''}
 <label>Individual playtest code<input required type="password" name="code" autocomplete="current-password" maxlength="64"></label>
 <label><input type="checkbox" name="share" value="yes"> Share my playtest journals (optional)</label>
-<small>Share new runs, including interrupted runs, with the developer for balancing. Reports include your tester ID, build, dungeon, timestamps, class, gifts, combat events and outcome. No name or email required.</small>
+<small>Share new runs, including interrupted runs, with the developer for balancing. Reports include your tester ID, build, dungeon, timestamps, class, gifts, combat events and outcome. You can also send an optional note after a run. No name or email required.</small>
 <small>Remember this choice on this device for 30 days. Sign out on the game title screen to change it. <a href="/privacy">Privacy</a></small>
 <button type="submit">Enter playtest</button><a href="/">Back to Crawler</a></form></main></body></html>`,status,"text/html");
 }
@@ -42,7 +42,7 @@ async function body(req,limit){
 
 export function validRun(r){
   const num=(x,max)=>Number.isFinite(x)&&x>=0&&x<=max;
-  return r?.prototype===20 && ["rogue","wizard","warrior"].includes(r.hero) &&
+  return [20,31].includes(r?.prototype) && ["rogue","wizard","warrior"].includes(r.hero) &&
     ["Escaped","Died","Interrupted","Abandoned"].includes(r.outcome) &&
     typeof r.started==="string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(r.started) &&
     Number.isFinite(Date.parse(r.started)) && Number.isInteger(r.seed) && r.seed>0 && r.seed<=999999 &&
@@ -86,7 +86,7 @@ export async function playtest(req,db,files,limit) {
     .bind(digest,Date.now()).first();
   if(!session) return path==="/v2/" && !post ? gate() : reply("Sign in required",401);
   const binding=await hash("journal:"+session.tester);
-  if(post && path==="/v2/report") {
+  if(post && (path==="/v2/report" || path==="/v2/feedback")) {
     if(!session.sharing) return reply("Sharing disabled",403);
     if(!req.headers.get("Content-Type")?.startsWith("application/json")) return reply("JSON required",415);
     if(!await limit("journal-"+session.tester,30)) return reply("Try later",429);
@@ -95,8 +95,17 @@ export async function playtest(req,db,files,limit) {
     let data;
     try { data=JSON.parse(text); } catch { return reply("Invalid JSON",400); }
     if(data?.binding!==binding) return reply("Wrong session",403);
+    if(path==="/v2/feedback") {
+      const note=typeof data.note==="string" ? data.note.trim() : "";
+      if(!note || note.length>500 || typeof data.started!=="string" || data.build!==31)
+        return reply("Invalid feedback",400);
+      const row=await db.prepare(`UPDATE playtest_runs SET journal=json_set(journal,'$.feedback',?)
+        WHERE tester=? AND build=? AND started=? AND outcome!='Interrupted' RETURNING id`)
+        .bind(note,session.tester,data.build,data.started).first();
+      return row ? reply("Saved") : reply("No matching run",404);
+    }
     const r=data.run;
-    if(!validRun(r)) return reply("Invalid journal",400);
+    if(!validRun(r) || Object.hasOwn(r,"feedback")) return reply("Invalid journal",400);
     await db.prepare(`INSERT INTO playtest_runs(tester,build,started,received,outcome,journal)
       VALUES(?,?,?,?,?,?) ON CONFLICT(tester,build,started) DO UPDATE SET
       outcome=excluded.outcome,journal=excluded.journal,received=excluded.received

@@ -1,0 +1,5 @@
+.feedback{margin:12px auto;max-width:420px;font:16px/1.3 Georgia,serif;color:#f1d79f}
+.feedback summary{cursor:pointer;text-decoration:underline}
+.feedback textarea{display:block;box-sizing:border-box;width:100%;margin:8px 0;padding:8px;background:#18120e;color:#fff3d7;font:16px Georgia,serif;border:1px solid #98713e;touch-action:auto;user-select:text}
+.feedback form{margin-top:8px}
+.feedback [role=status]{display:block;margin-top:4px;font-size:14px}

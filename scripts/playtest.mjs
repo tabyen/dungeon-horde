@@ -46,6 +46,28 @@ switch(action) {
   case "list":
     console.table(query("SELECT i.tester,i.revoked IS NULL AS active,count(r.id) AS reports FROM playtest_invites i LEFT JOIN playtest_runs r USING(tester) GROUP BY i.tester ORDER BY i.created"));
     break;
+  case "coverage": {
+    const build=Number(value||31);
+    if(!Number.isSafeInteger(build)||build<=0) throw Error("Expected a build number");
+    const runs=`WITH runs AS (
+      SELECT tester, outcome, json_extract(journal,'$.hero') AS hero,
+        json_extract(journal,'$.feedback') AS note,
+        (SELECT json_extract(value,'$.id') FROM json_each(journal,'$.events')
+          WHERE json_extract(value,'$.type')='Choice' AND json_extract(value,'$.slot')='path' LIMIT 1) AS path,
+        (SELECT json_extract(value,'$.id') FROM json_each(journal,'$.events')
+          WHERE json_extract(value,'$.type')='Choice' AND json_extract(value,'$.slot')='mastery' LIMIT 1) AS mastery,
+        (SELECT json_extract(value,'$.id') FROM json_each(journal,'$.events')
+          WHERE json_extract(value,'$.type')='Choice' AND json_extract(value,'$.slot')='escape' LIMIT 1) AS escape_choice
+      FROM playtest_runs WHERE build=${build})`;
+    console.log("Build",build,"· Testers counted by invitation");
+    console.table(query(runs+` SELECT count(*) AS runs,count(distinct tester) AS testers,
+      count(path) AS paths,count(mastery) AS masteries,count(escape_choice) AS escapesChosen,
+      count(note) AS notes FROM runs`));
+    console.table(query(runs+` SELECT hero,path,mastery,escape_choice,outcome,
+      count(distinct tester) AS testers,count(*) AS runs,count(note) AS notes FROM runs
+      GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5`));
+    break;
+  }
   case "summary":
     console.table(query(`SELECT build,json_extract(journal,'$.hero') AS hero,outcome,count(*) AS runs,
       count(DISTINCT tester) AS testers,round(avg(json_extract(journal,'$.seconds'))) AS seconds,
@@ -69,5 +91,5 @@ switch(action) {
     save(value,JSON.stringify({version:1,runs},null,2));
     break;
   }
-  default: throw Error("Choose invite, list, revoke, summary, export or delete-reports. Add --remote for production.");
+  default: throw Error("Choose invite, list, revoke, summary, coverage, export or delete-reports. Add --remote for production.");
 }

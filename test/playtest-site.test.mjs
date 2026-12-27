@@ -19,7 +19,7 @@ function fixture(){
   }}}, batch:statements=>statements.forEach(s=>s.run())};
   const files={html:"__BINDING__",js:"private script"};
   const send=(path,cookie="",body,source=origin)=>playtest(new Request(origin+"/v2/"+path,{
-    method:body===undefined?"GET":"POST",body,headers:{origin:source,cookie,"Content-Type":path==="report"?"application/json":"application/x-www-form-urlencoded"}
+    method:body===undefined?"GET":"POST",body,headers:{origin:source,cookie,"Content-Type":["report","feedback"].includes(path)?"application/json":"application/x-www-form-urlencoded"}
   }),adapter,files,()=>true);
   async function enter(i,share=true) {
     const response=await send("","","code="+codes[i]+(share?"&share=yes":""));
@@ -67,4 +67,30 @@ test("a completed run replaces an interruption exactly once, with server-assigne
   assert.equal(rows.length,1);
   assert.equal(rows[0].tester,"tester1");
   assert.equal(rows[0].outcome,"Escaped");
+});
+
+test("Build 31 accepts only opted-in notes tied to the same invitation and finished run",async()=>{
+  const {db,send,enter}=fixture();
+  const a=await enter(0),b=await enter(1),privateSession=await enter(0,false);
+  const started=new Date().toISOString();
+  const run={prototype:31,hero:"warrior",seed:413811,started,kills:14,crystals:5,outcome:"Interrupted",
+    seconds:122,taken:50,dealt:390,events:[{type:"Choice",slot:"escape",id:"banish",seconds:120}],
+    gifts:[{source:"Heart",offered:[{name:"Banishment"}],picked:"Banishment"}]};
+  const upload=r=>send("report",a.cookie,JSON.stringify({binding:a.binding,run:r}));
+  const note=(session,text="The ring helped.")=>send("feedback",session.cookie,JSON.stringify({
+    binding:session.binding,build:31,started,note:text}));
+  assert.equal((await upload({...run,prototype:32})).status,400);
+  assert.equal((await upload({...run,feedback:"unexpected"})).status,400);
+  assert.equal((await upload(run)).status,200);
+  assert.equal((await note(a)).status,404);
+  run.outcome="Escaped";
+  assert.equal((await upload(run)).status,200);
+  assert.equal((await note(privateSession)).status,403);
+  assert.equal((await note(b)).status,404);
+  assert.equal((await note(a," ")).status,400);
+  assert.equal((await note(a,"a".repeat(501))).status,400);
+  assert.equal((await note(a)).status,200);
+  assert.equal((await upload(run)).status,200);
+  const saved=JSON.parse(db.prepare("SELECT journal FROM playtest_runs").get().journal);
+  assert.deepEqual(saved,{...run,feedback:"The ring helped."});
 });

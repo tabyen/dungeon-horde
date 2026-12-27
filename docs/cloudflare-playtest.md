@@ -1,6 +1,6 @@
 # Crawler on Cloudflare
 
-The site branch contains V1 and builds Crawler II from a pinned commit of
+The main branch contains V1 and builds Crawler II from a pinned commit of
 `prototype/rogue-floor`. Fetch the prototype branch in a full clone before
 building. Run `npm ci` with Node 24+ and use `npm run dev` for local D1.
 The home page is at /, V1 at /v1/, and the invitation form at /v2/.
@@ -15,7 +15,7 @@ but cannot erase a game already downloaded into a browser.
 
 ## Deployment
 
-Run these from the site worktree. Review migrations first. Migration 0007
+Run these from the main worktree. Review migrations first. Migration 0007
 adds three tables and leaves leaderboard tables alone. The deploy script
 builds both games and applies pending remote migrations before publishing.
 Run npm scripts instead of invoking wrangler deploy on an old build.
@@ -44,6 +44,7 @@ mkdir -p playtest-private
 npm run playtest -- invite 10 playtest-private/invites.csv --remote
 npm run playtest -- list --remote
 npm run playtest -- summary --remote
+npm run playtest -- coverage 31 --remote
 npm run playtest -- export playtest-private/crawler-playtests-01.json --remote
 npm run playtest -- revoke T-000000000001 --remote
 npm run playtest -- delete-reports T-000000000001 --remote
@@ -62,3 +63,19 @@ pending uploads from that tab. Previously stored local journals are never
 bulk imported. The local journal is separate for each tester. Reports are
 self-reported gameplay data, not trusted scores. Review and remove stored
 data when the playtest ends, including private copies of exports.
+
+
+## Build 31 round
+
+See [the first round guide](playtest-round-31.md). Existing invitations work on Build 31.
+The Worker accepts journals from Build 31 and outstanding Build 20 tabs. Other builds
+are rejected. A player with sharing enabled can send one optional note after a
+completed or abandoned run syncs. The saved note appears in the private export
+under `feedback`. It is attached to the same invitation, build and run start time.
+An unsent note stays in the form and is lost on navigation. Feedback is untrusted
+text. Keep exports private, and display comments as plain text.
+
+The coverage command groups runs by hero, path, mastery, escape choice and outcome.
+Null means a choice was never recorded. A tester count refers to distinct invitation
+IDs, so the same invitation may be counted in multiple rows. Use the overall total
+when reporting the number of participants. Interrupted runs may later be updated.
